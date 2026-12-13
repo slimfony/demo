@@ -10,7 +10,7 @@
         "ext-apcu": "*",
         "ext-pdo_pgsql": "*",
         "basis-company/nats": "^1.2",
-        "firebase/php-jwt": "^7.2",
+        "firebase/php-jwt": "^7.3",
         "slimfony/core": "^1.0"
     },
     "require-dev": {
