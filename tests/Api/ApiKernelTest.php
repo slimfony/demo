@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Demo\Tests\Api;
 
 use Demo\Chaos\ChaosSwitch;
+use Demo\Chaos\KillTokens;
 use Demo\Idp\InMemoryKeySet;
 use Demo\Idp\SigningKey;
 use Demo\Idp\TokenIssuer;
@@ -38,6 +39,9 @@ final class ApiKernelTest extends TestCase
 
     protected function setUp(): void
     {
+        foreach (['demo.status', 'demo.import.summary', 'demo.import.latest', 'demo.load.latest'] as $key) {
+            apcu_delete($key); // answers shared for a second must not leak from one test into the next
+        }
         putenv('PROMETHEUS_URL=http://127.0.0.1:1'); // nothing listens there: the checks fail fast
         putenv('NATS_MONITOR_URL=http://127.0.0.1:1');
         putenv('IDP_URL=https://idp.invalid');
@@ -61,6 +65,7 @@ final class ApiKernelTest extends TestCase
         $connection->executeStatement('CREATE TABLE chaos (id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT)');
         $connection->executeStatement('CREATE TABLE outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, topic TEXT, payload TEXT, published_at TEXT)');
         $context = new RequestContext();
+        $counter = new ArrayWindowCounter();
 
         // the identity provider's key is known to the verifier, as the JWKS download would make it
         $this->idp = new TokenIssuer(new InMemoryKeySet(SigningKey::generate()), 'https://idp.test', 'demo-api');
@@ -78,7 +83,11 @@ final class ApiKernelTest extends TestCase
                 Retry::class => new Retry($connection),
                 Authenticator::class => $authenticator,
                 ChaosSwitch::class => new ChaosSwitch($chaos),
-                RateLimiter::class => new RateLimiter(new ArrayWindowCounter(), 3), // a small limit, to hit it
+                // small limits, to hit them; one budget per kind of route
+                'demo.limit.sandbox' => new RateLimiter($counter, 3, name: 'sandbox'),
+                'demo.limit.upload' => new RateLimiter($counter, 3, name: 'upload'),
+                'demo.limit.token' => new RateLimiter($counter, 2, name: 'token'),
+                'demo.limit.rotate' => new RateLimiter($counter, 1, name: 'rotate'),
                 MetricsController::class => new MetricsController($metrics, self::TOKEN),
             ],
         );
@@ -234,5 +243,40 @@ final class ApiKernelTest extends TestCase
 
         self::assertSame(422, $this->post($kernel, '/public/drop', 'this is not a zip file')->getStatusCode()); // reached the controller without a token
         self::assertSame(202, $this->post($kernel, '/public/drop', ArchiveInspectorTest::zip(['a.xml' => '<x/>']))->getStatusCode());
+    }
+
+    public function testATokenUploadHasABudgetOfItsOwnApartFromTheSandbox(): void
+    {
+        $kernel = $this->kernel();
+        $zip = ArchiveInspectorTest::zip(['a.xml' => '<x/>']);
+
+        foreach ([202, 202, 202] as $expected) {
+            self::assertSame($expected, $this->post($kernel, '/api/imports', $zip, TokenKind::Valid)->getStatusCode());
+        }
+        $limited = $this->post($kernel, '/api/imports', $zip, TokenKind::Valid);
+        self::assertSame(429, $limited->getStatusCode());
+        self::assertNotNull($limited->headers->get('Retry-After'));
+        self::assertSame(202, $this->post($kernel, '/public/drop', $zip)->getStatusCode(), 'the sandbox is counted apart');
+    }
+
+    public function testTheTokenRouteIsRationedToo(): void
+    {
+        $kernel = $this->kernel();
+
+        self::assertSame(400, $this->post($kernel, '/api/demo-token?kind=nope', '')->getStatusCode());
+        self::assertSame(400, $this->post($kernel, '/api/demo-token?kind=nope', '')->getStatusCode());
+        $limited = $this->post($kernel, '/api/demo-token?kind=nope', '');
+        self::assertSame(429, $limited->getStatusCode());
+        self::assertNotNull($limited->headers->get('Retry-After'));
+    }
+
+    public function testOnlyAFewKillsWaitAtOnce(): void
+    {
+        $kernel = $this->kernel();
+
+        for ($i = 0; $i < KillTokens::MAX_PENDING; ++$i) {
+            self::assertSame(200, $this->post($kernel, '/api/chaos/kill-importer', '', TokenKind::Valid)->getStatusCode());
+        }
+        self::assertSame(429, $this->post($kernel, '/api/chaos/kill-importer', '', TokenKind::Valid)->getStatusCode());
     }
 }

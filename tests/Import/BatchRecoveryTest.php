@@ -6,6 +6,7 @@ namespace Demo\Tests\Import;
 
 use Demo\Camt\CamtParser;
 use Demo\Camt\StatementGenerator;
+use Demo\Camt\StatementRejected;
 use Demo\Camt\StatementRules;
 use Demo\Import\ArchiveReader;
 use Demo\Import\BatchImporter;
@@ -121,5 +122,46 @@ final class BatchRecoveryTest extends PostgresTestCase
         $this->connection->executeStatement("UPDATE batches SET started_at = now() - interval '36 seconds' WHERE id = ?", [$id]);
         self::assertSame(1, $sweeper->sweep(), 'once it can be taken, it is announced');
         self::assertNotNull($importers->claim($id, 'w2'), 'and the importer that gets the announcement takes it');
+    }
+
+    public function testAFinishedBatchKeepsNoZipAndAMessageThatComesAgainOnlyFindsItFinished(): void
+    {
+        $id = $this->queue($this->generator->files(1, 3));
+        self::assertSame(1, $this->rows('batches', 'payload IS NOT NULL'), 'a waiting batch holds its ZIP');
+
+        self::assertNotNull($this->importer->import($id, 'w1'));
+
+        self::assertSame(1, $this->rows('batches', 'payload IS NULL'), 'a finished batch holds no ZIP');
+        self::assertSame(3, $this->rows('statements'));
+        self::assertNull($this->importer->import($id, 'w2'), 'the repeated delivery is acknowledged and nothing runs again');
+        self::assertSame(3, $this->rows('statements'));
+    }
+
+    public function testABatchThatWasGivenUpAlsoDropsItsZip(): void
+    {
+        $id = $this->queue($this->generator->files(1, 3));
+        $this->repository->claim($id, 'w1');
+
+        $this->repository->giveUp($id, 5, 'DeadlockException');
+
+        self::assertSame('failed', $this->batchStatus($id));
+        self::assertSame(1, $this->rows('batches', 'payload IS NULL'));
+    }
+
+    public function testTheRejectionsOfABatchAreWrittenInOneGoAndReplacedByARerun(): void
+    {
+        $id = $this->queue($this->generator->files(1, 3));
+        $this->repository->recordErrors($id, [
+            new StatementRejected(StatementRejected::BALANCE_MISMATCH, 'a.xml', 'one', 'S1'),
+            new StatementRejected(StatementRejected::SCHEMA_INVALID, 'b.xml', 'two'),
+        ]);
+        self::assertSame(2, $this->rows('import_errors'));
+        self::assertSame(1, $this->rows('import_errors', 'statement_id IS NULL'));
+
+        $this->repository->recordErrors($id, [new StatementRejected(StatementRejected::UNKNOWN_ACCOUNT, 'c.xml', 'three', 'S3')]);
+        self::assertSame([StatementRejected::UNKNOWN_ACCOUNT], $this->connection->fetchFirstColumn('SELECT reason FROM import_errors'), 'the earlier run\'s rows are replaced');
+
+        $this->repository->recordErrors($id, []);
+        self::assertSame(0, $this->rows('import_errors'), 'a rerun without rejections leaves none');
     }
 }

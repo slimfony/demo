@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Demo\Tests\Imports;
 
 use Demo\Imports\ImportMode;
+use Demo\Imports\LoadEndpoint;
 use Demo\Imports\LoadRunRepository;
 use Demo\Imports\LockOrder;
 use Demo\Imports\RunRepository;
@@ -34,8 +35,8 @@ final class RunRepositoryTest extends PostgresTestCase
         $other = $this->newConnection();
         $this->connection->beginTransaction();
 
-        self::assertTrue($runs->create($this->connection, '11111111-1111-4111-8111-111111111111', 10, '/healthz'));
-        $second = $other->transactional(static fn(Connection $connection): bool => $runs->create($connection, '22222222-2222-4222-8222-222222222222', 10, '/healthz'));
+        self::assertTrue($runs->create($this->connection, '11111111-1111-4111-8111-111111111111', 10, LoadEndpoint::Health));
+        $second = $other->transactional(static fn(Connection $connection): bool => $runs->create($connection, '22222222-2222-4222-8222-222222222222', 10, LoadEndpoint::Health));
         $this->connection->commit();
 
         self::assertFalse($second);

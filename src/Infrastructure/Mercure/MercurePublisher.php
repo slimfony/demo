@@ -18,6 +18,7 @@ final class MercurePublisher implements EventPublisher
 
     private string $token = '';
     private int $tokenExpires = 0;
+    private ?\CurlHandle $handle = null;
 
     public function __construct(
         private readonly string $hubUrl,
@@ -29,15 +30,20 @@ final class MercurePublisher implements EventPublisher
     #[\Override]
     public function publish(string $topic, array $data): void
     {
-        $context = stream_context_create(['http' => [
-            'method' => 'POST',
-            'timeout' => 0.5,
-            'ignore_errors' => true,
-            'follow_location' => 0,
-            'header' => "Content-Type: application/x-www-form-urlencoded\r\nAuthorization: Bearer " . $this->token() . "\r\n",
-            'content' => http_build_query(['topic' => $this->topicPrefix . $topic, 'data' => json_encode($data + ['at' => (int) (microtime(true) * 1000)], \JSON_THROW_ON_ERROR)]),
-        ]]);
-        @file_get_contents($this->hubUrl, false, $context, 0, 1024);
+        // one handle for the life of the process: curl keeps the connection to the hub open between events, so an event costs a
+        // request, not a connection (an importer sends three per batch)
+        $this->handle ??= curl_init($this->hubUrl);
+        curl_setopt_array($this->handle, [
+            \CURLOPT_POST => true,
+            \CURLOPT_POSTFIELDS => http_build_query(['topic' => $this->topicPrefix . $topic, 'data' => json_encode($data + ['at' => (int) (microtime(true) * 1000)], \JSON_THROW_ON_ERROR)]),
+            \CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->token()],
+            \CURLOPT_RETURNTRANSFER => true, // the answer (the id of the update) is not needed
+            \CURLOPT_CONNECTTIMEOUT_MS => 500,
+            \CURLOPT_TIMEOUT_MS => 500,
+            \CURLOPT_FOLLOWLOCATION => false,
+            \CURLOPT_NOSIGNAL => true,
+        ]);
+        curl_exec($this->handle); // a failure drops the event
     }
 
     private function token(): string

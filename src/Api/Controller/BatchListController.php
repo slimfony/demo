@@ -12,13 +12,13 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /** The latest batches, newest first, for the page's batch list. No sender and no key id: the list is public. */
-final class BatchListController
+final readonly class BatchListController
 {
     private const int MAX = 50;
 
     public function __construct(
-        private readonly BatchRepository $batches,
-        private readonly Retry $retry,
+        private BatchRepository $batches,
+        private Retry $retry,
     ) {}
 
     public function __invoke(Request $request): Response

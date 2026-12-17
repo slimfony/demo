@@ -8,11 +8,11 @@ use Demo\Camt\StatementRejected;
 use Doctrine\DBAL\Connection;
 
 /** The importer's view of the batches table. Each method is one short, self-contained statement. */
-final class ImportRepository
+final readonly class ImportRepository
 {
     public function __construct(
-        private readonly Connection $connection,
-        private readonly int $abandonedAfterSeconds = self::ABANDONED_AFTER_SECONDS,
+        private Connection $connection,
+        private int $abandonedAfterSeconds = self::ABANDONED_AFTER_SECONDS,
     ) {}
 
     /** Seconds beyond the broker's wait for an acknowledgement after which a batch that is still `running` is taken to be abandoned: far more than an import takes, so two importers never work on one batch. */
@@ -83,12 +83,13 @@ final class ImportRepository
     }
 
     /**
-     * Closes the batch. What was booked is counted from the database, which is the truth even when the batch was run more than once.
+     * Closes the batch and drops its ZIP (a finished batch is never read again; a repeated delivery of it is only acknowledged).
+     * What was booked is counted from the database, which is the truth even when the batch was run more than once.
      */
     public function finish(string $batchId, string $status, int $statementsFailed): void
     {
         $this->connection->executeStatement(
-            'UPDATE batches SET status = ?, statements_failed = ?, finished_at = now(),
+            'UPDATE batches SET status = ?, statements_failed = ?, finished_at = now(), payload = NULL,
                 statements_ok = (SELECT count(*) FROM statements WHERE batch_id = batches.id),
                 statements_rolled_back = (SELECT count(*) FROM import_errors WHERE batch_id = batches.id AND reason = \'rolled_back\'),
                 entries_booked = (SELECT count(*) FROM entries WHERE statement_pk IN (SELECT id FROM statements WHERE batch_id = batches.id))
@@ -99,20 +100,30 @@ final class ImportRepository
 
     /**
      * The rejections of this run, written outside the statements' transactions, so the rows stay when a statement is rolled back.
-     * They replace what an earlier run of the batch wrote before it died: a rerun reports each rejection once.
+     * They replace what an earlier run of the batch wrote before it died: a rerun reports each rejection once. Without rejections
+     * that is one statement (the usual case); with them, the old rows are deleted and all new ones inserted by one statement.
+     * A ZIP holds a few dozen files at most, so the parameters of the one INSERT stay far below the protocol's limit.
      *
      * @param list<StatementRejected> $errors
      */
     public function recordErrors(string $batchId, array $errors): void
     {
+        if ([] === $errors) {
+            $this->connection->executeStatement('DELETE FROM import_errors WHERE batch_id = ?', [$batchId]);
+
+            return;
+        }
+
         $this->connection->transactional(static function (Connection $connection) use ($batchId, $errors): void {
             $connection->executeStatement('DELETE FROM import_errors WHERE batch_id = ?', [$batchId]);
+            $parameters = [];
             foreach ($errors as $error) {
-                $connection->executeStatement(
-                    'INSERT INTO import_errors (batch_id, file, statement_id, reason, detail) VALUES (?, ?, ?, ?, ?)',
-                    [$batchId, $error->document, $error->statementId, $error->reason, mb_substr($error->getMessage(), 0, 500)],
-                );
+                array_push($parameters, $batchId, $error->document, $error->statementId, $error->reason, mb_substr($error->getMessage(), 0, 500));
             }
+            $connection->executeStatement(
+                'INSERT INTO import_errors (batch_id, file, statement_id, reason, detail) VALUES ' . implode(', ', array_fill(0, \count($errors), '(?, ?, ?, ?, ?)')),
+                $parameters,
+            );
         });
     }
 }

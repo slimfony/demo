@@ -50,6 +50,7 @@ CREATE TABLE import_errors (
     created_at   timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX import_errors_batch ON import_errors (batch_id);
+CREATE INDEX import_errors_reason ON import_errors (reason); -- the page's summary counts by reason
 
 INSERT INTO accounts (iban, currency, booked_balance)
 SELECT 'HU' || lpad(i::text, 26, '0'), 'EUR', 100000.00 FROM generate_series(1, 60) AS i;

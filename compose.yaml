@@ -91,6 +91,8 @@ services:
     volumes:
       - natsdata:/data
       - ./docker/nats/nats.conf:/etc/nats/nats.conf:ro
+    cap_drop:
+      - ALL
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8222/healthz >/dev/null"]
       interval: 5s
@@ -150,6 +152,7 @@ services:
       MERCURE_URL: http://web:8080/.well-known/mercure
       MERCURE_KEY_FILE: /secrets/mercure_key
       SWEEP_AFTER_SECONDS: "35" # must be longer than the importers' own timeouts (15 s + 15 s)
+      RETENTION_HOURS: "24" # finished batches and runs are deleted after this long (0 keeps them)
     volumes:
       - secrets:/secrets:ro
     read_only: true
@@ -252,9 +255,9 @@ services:
         condition: service_healthy
       idp:
         condition: service_healthy
-    ports:
-      - "8080:8080"
-      - "8443:8443"
+    ports: # only this machine by default: the demo's public routes (free tokens, chaos, load runs) are not for the internet (README)
+      - "${BIND_ADDRESS:-127.0.0.1}:8080:8080"
+      - "${BIND_ADDRESS:-127.0.0.1}:8443:8443"
     environment:
       LOG_LEVEL: info
       PHP_WORKERS: "${BENCH_PHP_WORKERS:-16}"
@@ -272,6 +275,9 @@ services:
       IDP_URL: https://idp:8443
       CHAOS_ENABLED: "true" # the chaos routes exist (demo only)
       SANDBOX_RATE_LIMIT: "1200" # anonymous uploads per minute and client
+      UPLOAD_RATE_LIMIT: "${UPLOAD_RATE_LIMIT:-3000}" # uploads with a token per minute and client (the page's own import sends them too)
+      TOKEN_RATE_LIMIT: "60" # demo tokens per minute and client
+      ROTATE_RATE_LIMIT: "10" # key rotations per minute and client
       JWKS_URI: https://idp:8443/.well-known/jwks.json
       JWT_ISSUER: https://idp:8443
       JWT_AUDIENCE: slimfony-demo
@@ -307,6 +313,8 @@ services:
       - promdata:/prometheus
       - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - secrets:/secrets:ro
+    cap_drop:
+      - ALL
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9090/-/ready >/dev/null"]
       interval: 5s
@@ -331,12 +339,14 @@ services:
       GF_USERS_DEFAULT_THEME: dark
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/demo.json
     ports:
-      - "3000:3000"
+      - "${BIND_ADDRESS:-127.0.0.1}:3000:3000"
     volumes:
       - grafanadata:/var/lib/grafana
       - secrets:/secrets:ro
       - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./docker/grafana/dashboards:/etc/grafana/dashboards:ro
+    cap_drop:
+      - ALL
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health >/dev/null"]
       interval: 5s

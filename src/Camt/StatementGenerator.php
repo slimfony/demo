@@ -86,7 +86,7 @@ final class StatementGenerator
             $code,
             $currency,
             Money::format(abs($cents)),
-            $cents < 0 ? 'DBIT' : 'CRDT',
+            $cents < 0 ? Direction::Debit->value : Direction::Credit->value,
             'OPBD' === $code ? self::PERIOD_FROM : self::PERIOD_TO,
         );
 
@@ -98,7 +98,7 @@ final class StatementGenerator
                 $reference,
                 $currency,
                 Money::format($cents),
-                $credit ? 'CRDT' : 'DBIT',
+                $credit ? Direction::Credit->value : Direction::Debit->value,
                 $day,
                 $party,
                 $other,

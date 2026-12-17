@@ -38,7 +38,9 @@ total=$(( $(sql "SELECT count(*) FROM batches") - before ))
 [ "$total" -eq "$zips" ] || fail "$zips ZIPs were uploaded but $total batches exist"
 
 # a batch whose message was lost: it waits, and nothing announces it (no outbox row). Only the sweeper can save it.
-sql "INSERT INTO batches (id, sha256, mode, source, size_bytes, entries, payload, created_at) SELECT gen_random_uuid(), sha256, mode, source, size_bytes, entries, payload, now() - interval '5 minutes' FROM batches ORDER BY created_at LIMIT 1" >/dev/null
+# (a finished batch keeps no ZIP, so the lost one gets a fresh sample as its payload)
+hex=$(curl -sf "$base/api/sample.zip?files=3&seed=$((RANDOM * 32768 + RANDOM))" | od -An -v -tx1 | tr -d ' \n')
+sql "INSERT INTO batches (id, sha256, mode, source, size_bytes, entries, payload, created_at) SELECT gen_random_uuid(), 'lost', 'partial', 'jwt', length(p), 3, p, now() - interval '5 minutes' FROM (SELECT decode('$hex', 'hex') AS p) AS s" >/dev/null
 zips=$((zips + 1))
 
 echo "waiting for every batch to finish (a killed importer's batch is taken again after its timeout, the lost one is announced again by the sweeper)..."

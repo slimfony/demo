@@ -12,15 +12,13 @@ use Doctrine\DBAL\Connection;
  */
 final class LoadRunRepository
 {
-    public const array ENDPOINTS = ['/healthz', '/api/runtime'];
-
     /** A run nobody has finished after this long does not block a new one (the generator may have died with it). */
     private const int STALE_SECONDS = 300;
 
     /**
      * @return bool false when another run is still going: one at a time, so every visitor sees the same run
      */
-    public function create(Connection $connection, string $id, int $requests, string $endpoint): bool
+    public function create(Connection $connection, string $id, int $requests, LoadEndpoint $endpoint): bool
     {
         // Checking and inserting are two statements: a lock held until the end of the transaction makes concurrent creators take turns,
         // and the one that cannot get it is told a run is going (the other one is just starting it).
@@ -34,7 +32,7 @@ final class LoadRunRepository
         if (false !== $busy) {
             return false;
         }
-        $connection->executeStatement('INSERT INTO load_runs (id, requests, endpoint) VALUES (?, ?, ?)', [$id, $requests, $endpoint]);
+        $connection->executeStatement('INSERT INTO load_runs (id, requests, endpoint) VALUES (?, ?, ?)', [$id, $requests, $endpoint->value]);
 
         return true;
     }

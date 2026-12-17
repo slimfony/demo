@@ -27,19 +27,19 @@ use Slimfony\Core\Observability\Histogram;
  *
  * In both modes a transaction that the database ends because of a deadlock is run again by `Retry::transactional()`.
  */
-final class BatchImporter
+final readonly class BatchImporter
 {
     private const string SAVEPOINT = 'statement';
 
     public function __construct(
-        private readonly ImportRepository $batches,
-        private readonly ArchiveReader $archives,
-        private readonly CamtParser $parser,
-        private readonly StatementRules $rules,
-        private readonly StatementWriter $writer,
-        private readonly Retry $retry,
-        private readonly Chaos $chaos = new NoChaos(),
-        private readonly ?Histogram $stages = null, // import_stage_seconds{stage}: where the time of a batch goes
+        private ImportRepository $batches,
+        private ArchiveReader $archives,
+        private CamtParser $parser,
+        private StatementRules $rules,
+        private StatementWriter $writer,
+        private Retry $retry,
+        private Chaos $chaos = new NoChaos(),
+        private ?Histogram $stages = null, // import_stage_seconds{stage}: where the time of a batch goes
     ) {}
 
     /**

@@ -34,7 +34,9 @@ new WorkerRunner(
     $logger,
     maxRequests: $env->int('MAX_REQUESTS', 0),
     requestFactory: static function () use ($memory, $process): Request {
-        $memory->set($process->resident()); // the whole server process: FrankenPHP runs its PHP threads in one process
+        if (apcu_add('demo.memory.sampled', 1, 1)) { // at most once a second for the whole process, not on every request
+            $memory->set($process->resident()); // the whole server process: FrankenPHP runs its PHP threads in one process
+        }
 
         return Request::createFromGlobals();
     },

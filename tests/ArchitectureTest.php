@@ -54,4 +54,16 @@ final class ArchitectureTest extends TestCase
             }
         }
     }
+
+    public function testAClassWhoseStateNeverChangesIsReadonly(): void
+    {
+        foreach (self::classes() as $name) {
+            $class = new \ReflectionClass($name);
+            $own = array_filter($class->getProperties(), static fn(\ReflectionProperty $p): bool => $p->getDeclaringClass()->getName() === $name);
+            if ($class->isInterface() || $class->isEnum() || $class->isReadOnly() || false !== $class->getParentClass() || [] === $own) {
+                continue; // (a class that extends another cannot be readonly unless its parent is)
+            }
+            self::assertNotEmpty(array_filter($own, static fn(\ReflectionProperty $p): bool => !$p->isReadOnly()), $name . ' has only readonly properties: make the class readonly');
+        }
+    }
 }

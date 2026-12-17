@@ -16,29 +16,29 @@ use Psr\Log\LoggerInterface;
  * API, one in twenty through the anonymous sandbox and the rest with a token, and writes down what the API answered for each.
  * The batches then go the usual way (outbox, relay, importers); the page follows them from the database.
  */
-final class RunGenerator
+final readonly class RunGenerator
 {
     private const int SANDBOX_EVERY = 20;
     private const int TOKEN_REFRESH_SECONDS = 240; // a demo token lives five minutes
     private const int STATEMENTS_PER_ZIP = 10;
 
     /** @var \Closure(string, string, array<string, string>): array{int, string} */
-    private readonly \Closure $post;
+    private \Closure $post;
 
     /** @var \Closure(): float */
-    private readonly \Closure $now;
+    private \Closure $now;
 
     /**
      * @param (\Closure(string, string, array<string, string>): array{int, string})|null $post url, body and headers in; status and body out
      * @param (\Closure(): float)|null                                                    $now  seconds since the epoch; defaults to microtime(true)
      */
     public function __construct(
-        private readonly Connection $connection,
-        private readonly RunRepository $runs,
-        private readonly StatementGenerator $generator,
-        private readonly HttpTokenSource $tokens,
-        private readonly string $apiUrl,
-        private readonly ?LoggerInterface $logger = null,
+        private Connection $connection,
+        private RunRepository $runs,
+        private StatementGenerator $generator,
+        private HttpTokenSource $tokens,
+        private string $apiUrl,
+        private ?LoggerInterface $logger = null,
         ?\Closure $post = null,
         ?\Closure $now = null,
     ) {
@@ -102,7 +102,8 @@ final class RunGenerator
         }
         $context = stream_context_create(['http' => ['method' => 'POST', 'header' => implode("\r\n", $lines), 'content' => $body, 'timeout' => 10.0, 'follow_location' => 0, 'ignore_errors' => true]]);
         $response = @file_get_contents($url, false, $context, 0, 65_536);
-        $status = isset($http_response_header[0]) && 1 === preg_match('#^HTTP/\S+ (\d{3})#', $http_response_header[0], $match) ? (int) $match[1] : 0;
+        $headers = http_get_last_response_headers();
+        $status = isset($headers[0]) && 1 === preg_match('#^HTTP/\S+ (\d{3})#', $headers[0], $match) ? (int) $match[1] : 0;
 
         return [$status, false === $response ? '' : $response];
     }

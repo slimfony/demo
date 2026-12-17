@@ -5,18 +5,27 @@ declare(strict_types=1);
 namespace Demo\Chaos;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 
 /**
  * "Kill an importer" is a token in a table: the next importer that takes a batch finds it, removes it and dies.
  * Exactly one importer dies per token, however many look for it at once (`FOR UPDATE SKIP LOCKED`).
  */
-final class KillTokens
+final readonly class KillTokens
 {
-    public function __construct(private readonly Connection $connection) {}
+    /** The most tokens that wait at once: the endpoint is open to every visitor, and a token waits until an importer takes a batch. */
+    public const int MAX_PENDING = 8;
 
-    public function add(): void
+    public function __construct(private Connection $connection) {}
+
+    /** False when too many tokens wait already (nothing was added). The count and the insert are one statement. */
+    public function add(): bool
     {
-        $this->connection->executeStatement("INSERT INTO chaos (action) VALUES ('kill_importer')");
+        return 1 === $this->connection->executeStatement(
+            "INSERT INTO chaos (action) SELECT 'kill_importer' WHERE (SELECT count(*) FROM chaos WHERE action = 'kill_importer') < ?",
+            [self::MAX_PENDING],
+            [ParameterType::INTEGER],
+        );
     }
 
     /** True when this caller got a token, and so is the one that has to die. */

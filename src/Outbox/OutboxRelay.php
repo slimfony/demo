@@ -22,12 +22,8 @@ final class OutboxRelay
     public function __construct(
         private readonly Retry $retry,
         private readonly MessagePublisher $publisher,
-        private readonly int $batchSize = 100,
-    ) {
-        if ($batchSize < 1) {
-            throw new \InvalidArgumentException('The batch size must be at least 1.');
-        }
-    }
+        private int $batchSize = 100 { set => $value >= 1 ? $value : throw new \InvalidArgumentException('The batch size must be at least 1.'); },
+    ) {}
 
     /**
      * @return int the number of messages published (0 when there was nothing to do)

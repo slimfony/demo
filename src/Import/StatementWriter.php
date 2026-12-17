@@ -168,7 +168,7 @@ final class StatementWriter
      */
     private function entryParameters(Entry $entry): array
     {
-        return [$entry->reference, $entry->bookingDate, Money::format($entry->cents), $entry->direction, $entry->counterparty, $entry->remittance];
+        return [$entry->reference, $entry->bookingDate, Money::format($entry->cents), $entry->direction->value, $entry->counterparty, $entry->remittance];
     }
 
     /**

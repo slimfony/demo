@@ -14,11 +14,11 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /** The state of one upload. Needs the `import:read` scope. */
-final class BatchController
+final readonly class BatchController
 {
     public function __construct(
-        private readonly BatchRepository $batches,
-        private readonly Retry $retry,
+        private BatchRepository $batches,
+        private Retry $retry,
     ) {}
 
     public function __invoke(Request $request): Response

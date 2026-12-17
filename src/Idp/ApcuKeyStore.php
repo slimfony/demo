@@ -13,7 +13,7 @@ namespace Demo\Idp;
  * seconds apart: a request that comes sooner gets the current key and changes nothing. That bounds the number of
  * published keys, and the lock makes two threads that rotate at the same moment take turns.
  */
-final class ApcuKeyStore implements KeySet
+final readonly class ApcuKeyStore implements KeySet
 {
     public const int MIN_INTERVAL_SECONDS = 2;
     /** A token is valid for its lifetime plus the verifier's leeway; the key that signed it stays that long after the next key took over. */
@@ -22,7 +22,7 @@ final class ApcuKeyStore implements KeySet
     private const string LOCK = 'demo.idp.rotating';
 
     /** @var \Closure(): int */
-    private readonly \Closure $now;
+    private \Closure $now;
 
     /**
      * @param (\Closure(): int)|null $now defaults to time()

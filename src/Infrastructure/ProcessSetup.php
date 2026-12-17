@@ -24,9 +24,9 @@ use Slimfony\Core\Observability\ProcessMetricsEndpoint;
  * What every command line process of the demo (relay, importer, generator) sets up the same way from its environment: the
  * database connection, the log that also reaches the page, the metrics and the port Prometheus reads them from.
  */
-final class ProcessSetup
+final readonly class ProcessSetup
 {
-    public function __construct(private readonly Env $env) {}
+    public function __construct(private Env $env) {}
 
     public function connection(string $applicationName): Connection
     {

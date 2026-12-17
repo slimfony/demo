@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Demo\Imports;
 
 /**
- * Lets a client through `$limit` times in each fixed window and says how long to wait after that.
+ * Lets a client through `$limit` times in each fixed window and says how long to wait after that. Each route kind has its
+ * own limiter, and so its own budget: the name is part of the counter's key.
  * A fixed window lets a client send up to twice the limit around the edge of two windows: good enough to stop a flood,
- * which is all the anonymous sandbox needs.
+ * which is all the demo needs.
  */
 final class RateLimiter
 {
@@ -19,13 +20,11 @@ final class RateLimiter
      */
     public function __construct(
         private readonly WindowCounter $counter,
-        private readonly int $limit,
-        private readonly int $windowSeconds = 60,
+        private int $limit { set => $value >= 1 ? $value : throw new \InvalidArgumentException('The limit must be positive.'); },
+        private int $windowSeconds = 60 { set => $value >= 1 ? $value : throw new \InvalidArgumentException('The window must be positive.'); },
         ?\Closure $now = null,
+        private readonly string $name = 'sandbox',
     ) {
-        if ($limit < 1 || $windowSeconds < 1) {
-            throw new \InvalidArgumentException('The limit and the window must be positive.');
-        }
         $this->now = $now ?? time(...);
     }
 
@@ -36,7 +35,7 @@ final class RateLimiter
     {
         $now = ($this->now)();
         $window = intdiv($now, $this->windowSeconds);
-        if ($this->counter->increment(\sprintf('demo.rate.%s.%d', $client, $window), $this->windowSeconds) <= $this->limit) {
+        if ($this->counter->increment(\sprintf('demo.rate.%s.%s.%d', $this->name, $client, $window), $this->windowSeconds) <= $this->limit) {
             return null;
         }
 

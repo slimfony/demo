@@ -9,18 +9,18 @@ use Slimfony\Core\Health\ReadinessCheck;
 /**
  * A dependency is healthy when its HTTP health endpoint answers 2xx within the timeout (NATS monitoring, Prometheus).
  */
-final class HttpReadinessCheck implements ReadinessCheck
+final readonly class HttpReadinessCheck implements ReadinessCheck
 {
     /** @var \Closure(string, float): int */
-    private readonly \Closure $status;
+    private \Closure $status;
 
     /**
      * @param (\Closure(string, float): int)|null $status returns the HTTP status of a GET; defaults to a bounded stream request
      */
     public function __construct(
-        private readonly string $name,
-        private readonly string $url,
-        private readonly float $timeoutSeconds = 1.0,
+        private string $name,
+        private string $url,
+        private float $timeoutSeconds = 1.0,
         ?\Closure $status = null,
     ) {
         $this->status = $status ?? self::request(...);

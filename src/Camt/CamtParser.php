@@ -8,12 +8,12 @@ namespace Demo\Camt;
  * Reads one CAMT.053 file: bounded in size, no DOCTYPE (so no entities and nothing is fetched from anywhere),
  * checked against the XSD, and only then read. Whatever is wrong ends as a StatementRejected with the line of the error.
  */
-final class CamtParser
+final readonly class CamtParser
 {
     private const string NAMESPACE = 'urn:iso:std:iso:20022:tech:xsd:camt.053.001.02';
     private const int MAX_BYTES = 262_144;
 
-    public function __construct(private readonly string $schemaPath) {}
+    public function __construct(private string $schemaPath) {}
 
     /**
      * @throws StatementRejected
@@ -43,7 +43,7 @@ final class CamtParser
         $opening = null;
         $closing = null;
         foreach ($this->elements($xpath, '/c:Document/c:BkToCstmrStmt/c:Stmt/c:Bal') as $balance) {
-            $cents = Money::cents($this->text($xpath, 'c:Amt', $balance)) * (Entry::DEBIT === $this->text($xpath, 'c:CdtDbtInd', $balance) ? -1 : 1);
+            $cents = Money::cents($this->text($xpath, 'c:Amt', $balance)) * (Direction::Debit === $this->direction($xpath, $balance) ? -1 : 1);
             if ('OPBD' === $this->text($xpath, 'c:Tp/c:CdOrPrtry/c:Cd', $balance)) {
                 $opening = $cents;
             } else {
@@ -53,8 +53,8 @@ final class CamtParser
 
         $entries = [];
         foreach ($this->elements($xpath, '/c:Document/c:BkToCstmrStmt/c:Stmt/c:Ntry') as $entry) {
-            $direction = $this->text($xpath, 'c:CdtDbtInd', $entry);
-            $party = Entry::DEBIT === $direction ? 'CdtrAcct' : 'DbtrAcct'; // the other side of the payment
+            $direction = $this->direction($xpath, $entry);
+            $party = Direction::Debit === $direction ? 'CdtrAcct' : 'DbtrAcct'; // the other side of the payment
             $entries[] = new Entry(
                 $this->text($xpath, 'c:NtryRef', $entry),
                 Money::cents($this->text($xpath, 'c:Amt', $entry)),
@@ -105,6 +105,11 @@ final class CamtParser
             libxml_clear_errors();
             libxml_use_internal_errors($previous);
         }
+    }
+
+    private function direction(\DOMXPath $xpath, \DOMElement $context): Direction
+    {
+        return Direction::tryFrom($this->text($xpath, 'c:CdtDbtInd', $context)) ?? throw new \UnexpectedValueException('The indicator is neither CRDT nor DBIT.'); // the schema allows nothing else
     }
 
     private function text(\DOMXPath $xpath, string $expression, ?\DOMElement $context = null): string

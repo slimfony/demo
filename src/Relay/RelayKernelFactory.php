@@ -20,11 +20,11 @@ use Slimfony\Core\Kernel;
 use Slimfony\Core\Log\RequestContext;
 
 /** The composition root of the outbox relay, a command line process that uses the same core kernel as the api. */
-final class RelayKernelFactory
+final readonly class RelayKernelFactory
 {
     public function __construct(
-        private readonly Env $env,
-        private readonly string $projectDir,
+        private Env $env,
+        private string $projectDir,
     ) {}
 
     public function create(): Kernel
@@ -42,7 +42,7 @@ final class RelayKernelFactory
         $endpoint = $setup->metricsEndpoint($metrics);
         $worker = new RelayWorker(
             $relay,
-            new StaleBatchSweeper($retry, $this->env->int('SWEEP_AFTER_SECONDS', 80)),
+            new StaleBatchSweeper($retry, $this->env->int('SWEEP_AFTER_SECONDS', 80), $this->env->int('RETENTION_HOURS', 24)),
             $endpoint,
             $logger,
             $metrics->counter('outbox_published_total', 'Outbox messages published to the broker.'),

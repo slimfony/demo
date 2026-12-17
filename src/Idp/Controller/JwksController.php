@@ -9,9 +9,9 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-final class JwksController
+final readonly class JwksController
 {
-    public function __construct(private readonly TokenIssuer $issuer) {}
+    public function __construct(private TokenIssuer $issuer) {}
 
     public function __invoke(Request $request): Response
     {

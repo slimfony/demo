@@ -12,23 +12,23 @@ use Psr\Log\LoggerInterface;
  * Serves the runs of the page's "Try it": sends the requests to the API as fast as it can over a few connections (as a browser
  * would), times every request on its own, and writes down how many were sent and the latency distribution.
  */
-final class LoadRunner
+final readonly class LoadRunner
 {
     private const int CONCURRENCY = 6; // what a browser opens per host
     private const int PROGRESS_EVERY = 100;
 
     /** @var \Closure(string, int, \Closure(float, bool): void): void */
-    private readonly \Closure $send;
+    private \Closure $send;
 
     /**
      * @param (\Closure(string, int, \Closure(float, bool): void): void)|null $send url and number of requests in; calls the callback with the seconds
      *                                                                              and the success of every request when it is done
      */
     public function __construct(
-        private readonly Connection $connection,
-        private readonly LoadRunRepository $runs,
-        private readonly string $apiUrl,
-        private readonly ?LoggerInterface $logger = null,
+        private Connection $connection,
+        private LoadRunRepository $runs,
+        private string $apiUrl,
+        private ?LoggerInterface $logger = null,
         ?\Closure $send = null,
     ) {
         $this->send = $send ?? self::sendWithCurl(...);

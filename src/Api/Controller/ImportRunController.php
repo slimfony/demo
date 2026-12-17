@@ -15,13 +15,13 @@ use Symfony\Component\HttpFoundation\Response;
  * Where every batch uploaded since a given moment stands, straight from the database. The page follows an import
  * with live events for quick feedback, and with this list for the truth: an event can be lost on its way, a row cannot.
  */
-final class ImportRunController
+final readonly class ImportRunController
 {
     private const int MAX = 3000;
 
     public function __construct(
-        private readonly BatchRepository $batches,
-        private readonly Retry $retry,
+        private BatchRepository $batches,
+        private Retry $retry,
     ) {}
 
     public function __invoke(Request $request): Response

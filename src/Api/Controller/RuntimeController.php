@@ -13,11 +13,11 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Facts about the runtime that answered the request, read from the real settings (nothing is hard-coded).
  */
-final class RuntimeController
+final readonly class RuntimeController
 {
     public function __construct(
-        private readonly ProcessMemory $memory = new ProcessMemory(),
-        private readonly string $versionFile = __DIR__ . '/../../../VERSION',
+        private ProcessMemory $memory = new ProcessMemory(),
+        private string $versionFile = __DIR__ . '/../../../VERSION',
     ) {}
 
     public function __invoke(Request $request): Response

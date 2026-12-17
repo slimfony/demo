@@ -47,4 +47,18 @@ final class KillSwitchTest extends PostgresTestCase
         self::assertTrue($tokens->take());
         self::assertFalse(new KillTokens($this->newConnection())->take());
     }
+
+    public function testOnlyAFewTokensWaitAtOnceAndAFreedPlaceCanBeTakenAgain(): void
+    {
+        $tokens = new KillTokens($this->connection);
+
+        for ($i = 0; $i < KillTokens::MAX_PENDING; ++$i) {
+            self::assertTrue($tokens->add());
+        }
+        self::assertFalse($tokens->add(), 'the table does not grow without a bound');
+        self::assertSame(KillTokens::MAX_PENDING, $this->rows('chaos'));
+
+        self::assertTrue($tokens->take());
+        self::assertTrue($tokens->add());
+    }
 }

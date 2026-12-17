@@ -8,16 +8,16 @@ namespace Demo\Infrastructure\Idp;
  * Asks the demo identity provider for a token over HTTPS. The provider's certificate comes from a private CA that
  * PHP trusts through `openssl.cafile`, so the connection is verified like any other.
  */
-final class HttpTokenSource
+final readonly class HttpTokenSource
 {
     /** @var \Closure(string): string */
-    private readonly \Closure $post;
+    private \Closure $post;
 
     /**
      * @param (\Closure(string): string)|null $post returns the response body of a POST to a URL; defaults to a bounded stream request
      */
     public function __construct(
-        private readonly string $baseUrl,
+        private string $baseUrl,
         ?\Closure $post = null,
     ) {
         $this->post = $post ?? self::request(...);

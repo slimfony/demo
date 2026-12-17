@@ -14,11 +14,11 @@ use Slimfony\Core\Log\JsonStdoutLogger;
 use Slimfony\Core\Log\RequestContext;
 
 /** The composition root of the demo identity provider (a second service from the same image). */
-final class IdpKernelFactory
+final readonly class IdpKernelFactory
 {
     public function __construct(
-        private readonly Env $env,
-        private readonly string $projectDir,
+        private Env $env,
+        private string $projectDir,
     ) {}
 
     public function create(): Kernel

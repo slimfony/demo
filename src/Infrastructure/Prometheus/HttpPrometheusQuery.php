@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Demo\Infrastructure\Prometheus;
 
-final class HttpPrometheusQuery implements PrometheusQuery
+final readonly class HttpPrometheusQuery implements PrometheusQuery
 {
     public function __construct(
-        private readonly string $baseUrl,
-        private readonly float $timeoutSeconds = 1.0,
+        private string $baseUrl,
+        private float $timeoutSeconds = 1.0,
     ) {}
 
     #[\Override]

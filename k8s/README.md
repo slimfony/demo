@@ -13,11 +13,11 @@ All containers run as a non-root user, with a read-only root file system, no cap
 
 ## What you need first
 
-1. **The image**, built from the `Dockerfile` and pushed to your registry (the tag in `kustomization.yaml` is `0.2.0`):
+1. **The image**, built from the `Dockerfile` and pushed to your registry (the tag in `kustomization.yaml` is `1.1.1`):
 
    ```bash
-   docker build --target runtime -t registry.example.com/slimfony-demo:0.2.0 .
-   docker push registry.example.com/slimfony-demo:0.2.0
+   docker build --target runtime -t registry.example.com/slimfony-demo:1.1.1 .
+   docker push registry.example.com/slimfony-demo:1.1.1
    ```
 
 2. **PostgreSQL behind PgBouncer** (transaction pooling), with the schema applied and the role guards set:
@@ -59,5 +59,6 @@ With a real issuer there is no private CA: leave out `idp.yaml` and the `idp-ca`
 - The chaos switches are off (`CHAOS_ENABLED: "false"`); the page's chaos buttons then answer that they are turned off.
 - The web pods have `max_requests` and worker limits from the image (`docker/Caddyfile`); resize the CPU request together with the number of PHP workers.
 - Scale the importers on the queue, not on CPU, when you can: with [KEDA](https://keda.sh), scale on the number of pending messages of the NATS consumer `importers`.
-- The identity provider keeps its signing key in the memory of one pod, so it runs as a single replica; a restart creates a new key, which the web pods pick up by themselves.
+- The identity provider keeps its signing key in the memory of one pod, so it runs as a single replica. A restart creates a new signing key, which the web pods pick up by themselves.
+- The identity provider's CA lives in an `emptyDir` (`/data`). A restarted idp pod (a new node, a rollout, a crash) makes a new CA, so the `idp-ca` Secret you copied at install time no longer matches: the web pods and the generator refuse the new certificate until you repeat the three commands that copy `root.crt` into the Secret and restart `deploy/web` (and the generator). It is not automatic. A real issuer has no such CA.
 - `TRUSTED_PROXIES` in `config.yaml` is an example range: set it to the address range of your ingress controller, or the client IPs (and so the sandbox's rate limit) will be wrong.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Demo\Api\Controller;
 
+use Demo\Chaos\ChaosAction;
 use Demo\Chaos\ChaosSwitch;
 use Demo\Chaos\KillTokens;
 use Doctrine\DBAL\Connection;
@@ -20,12 +21,12 @@ use Symfony\Component\HttpFoundation\Response;
  * - `kill_importer`: the next importer that takes a batch dies in the middle of it.
  * - `cut_connections`: every database connection of the importers, the relay and the pooler's other clients is terminated.
  */
-final class ChaosController
+final readonly class ChaosController
 {
     public function __construct(
-        private readonly ChaosSwitch $switch,
-        private readonly KillTokens $tokens,
-        private readonly Connection $connection,
+        private ChaosSwitch $switch,
+        private KillTokens $tokens,
+        private Connection $connection,
     ) {}
 
     public function __invoke(Request $request): Response
@@ -36,18 +37,20 @@ final class ChaosController
             return new ProblemResponse(404, $requestId);
         }
 
-        return match ($request->attributes->getString('_action')) {
-            'kill_importer' => $this->killImporter(),
-            'cut_connections' => $this->cutConnections(),
-            default => new ProblemResponse(400, $requestId, 'Unknown action.'),
+        return match (ChaosAction::tryFrom($request->attributes->getString('_action'))) {
+            ChaosAction::KillImporter => $this->killImporter($requestId),
+            ChaosAction::CutConnections => $this->cutConnections(),
+            null => new ProblemResponse(400, $requestId, 'Unknown action.'),
         };
     }
 
-    private function killImporter(): Response
+    private function killImporter(?string $requestId): Response
     {
-        $this->tokens->add();
+        if (!$this->tokens->add()) {
+            return new ProblemResponse(429, $requestId, \sprintf('%d kills are waiting for an importer already. Try again when they have happened.', KillTokens::MAX_PENDING), ['Retry-After' => '10']);
+        }
 
-        return new JsonResponse(['action' => 'kill_importer', 'detail' => 'The next importer that takes a batch will die in the middle of it.']);
+        return new JsonResponse(['action' => ChaosAction::KillImporter->value, 'detail' => 'The next importer that takes a batch will die in the middle of it.']);
     }
 
     private function cutConnections(): Response
@@ -56,6 +59,6 @@ final class ChaosController
             "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND application_name LIKE 'demo-%'",
         );
 
-        return new JsonResponse(['action' => 'cut_connections', 'terminated' => is_numeric($cut) ? (int) $cut : 0]);
+        return new JsonResponse(['action' => ChaosAction::CutConnections->value, 'terminated' => is_numeric($cut) ? (int) $cut : 0]);
     }
 }

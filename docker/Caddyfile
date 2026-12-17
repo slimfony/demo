@@ -32,7 +32,7 @@
 		worker {
 			file /app/public/index.php
 			num {$PHP_WORKERS:16}
-			env MAX_REQUESTS 5000
+			env MAX_REQUESTS 100000
 		}
 	}
 }

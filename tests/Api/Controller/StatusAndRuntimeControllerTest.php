@@ -6,15 +6,26 @@ namespace Demo\Tests\Api\Controller;
 
 use Demo\Api\Controller\RuntimeController;
 use Demo\Api\Controller\StatusController;
+use Demo\Infrastructure\SharedCache;
 use Demo\Tests\Support\FakeCheck;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 
 final class StatusAndRuntimeControllerTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        apcu_delete('demo.status'); // the answer is shared for a second: start without one (APCu may be off, then there is nothing to delete)
+    }
+
+    protected function tearDown(): void
+    {
+        apcu_delete('demo.status');
+    }
+
     public function testStatusReportsEachDependencyWithItsOwnResult(): void
     {
-        $controller = new StatusController([new FakeCheck('database', true), new FakeCheck('nats', false)]);
+        $controller = new StatusController([new FakeCheck('database', true), new FakeCheck('nats', false)], new SharedCache());
 
         $body = json_decode((string) $controller(Request::create('/api/status'))->getContent(), true, 8, \JSON_THROW_ON_ERROR);
 

@@ -1,4 +1,5 @@
--- Uploaded ZIP files. The ZIP itself is kept in the row (a few KB each), so the importers need no shared file system.
+-- Uploaded ZIP files. The ZIP itself is kept in the row (a few KB each), so the importers need no shared file system, until the batch is
+-- finished: then the payload is dropped, and the batch itself after RETENTION_HOURS (see Outbox\StaleBatchSweeper).
 CREATE TABLE batches (
     id          uuid        PRIMARY KEY,
     sha256      text        NOT NULL,
@@ -10,7 +11,7 @@ CREATE TABLE batches (
     token_kid   text,
     size_bytes  integer     NOT NULL,
     entries     integer     NOT NULL,
-    payload     bytea       NOT NULL,
+    payload     bytea,      -- NULL once the batch is finished
     created_at  timestamptz NOT NULL DEFAULT now(),
     -- filled by the importer
     worker             text,
@@ -23,6 +24,12 @@ CREATE TABLE batches (
     entries_booked     integer NOT NULL DEFAULT 0
 );
 CREATE INDEX batches_created_at ON batches (created_at);
+-- The sweeper looks at the open batches every ten seconds: a small index of just those, instead of a scan of the table.
+CREATE INDEX batches_open ON batches (created_at) WHERE status IN ('queued', 'running');
+-- The retention takes the oldest finished batches.
+CREATE INDEX batches_finished ON batches (finished_at) WHERE status IN ('done', 'failed');
+-- The page's summary adds up these columns over every batch: an index-only scan reads this instead of the table.
+CREATE INDEX batches_summary ON batches (status, source) INCLUDE (statements_ok, statements_failed, entries_booked);
 
 -- Chaos switches of the demo: a row is a request to break something (see Chaos\KillTokens).
 CREATE TABLE chaos (
@@ -54,6 +61,7 @@ CREATE TABLE import_runs (
     created_at  timestamptz NOT NULL DEFAULT now(),
     uploaded_at timestamptz
 );
+CREATE INDEX import_runs_created_at ON import_runs (created_at); -- the latest run, and the retention
 
 -- What became of every ZIP of a run at the door: the batch it created, or the refusal.
 CREATE TABLE import_run_items (
@@ -80,3 +88,4 @@ CREATE TABLE load_runs (
     created_at  timestamptz NOT NULL DEFAULT now(),
     finished_at timestamptz
 );
+CREATE INDEX load_runs_created_at ON load_runs (created_at); -- the latest run, and the retention

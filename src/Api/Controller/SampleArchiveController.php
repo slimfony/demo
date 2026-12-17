@@ -15,11 +15,11 @@ use Symfony\Component\HttpFoundation\Response;
  * The same seed gives the same ZIP. Optionally some statements are wrong: `fault_rate` (0 to 1) and, to make them all
  * wrong in one way, `fault` (one of the codes the importer reports).
  */
-final class SampleArchiveController
+final readonly class SampleArchiveController
 {
     private const int MAX_FILES = 10;
 
-    public function __construct(private readonly StatementGenerator $generator) {}
+    public function __construct(private StatementGenerator $generator) {}
 
     public function __invoke(Request $request): Response
     {

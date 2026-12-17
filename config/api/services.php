@@ -25,10 +25,12 @@ use Demo\Imports\BatchRepository;
 use Demo\Imports\LoadRunRepository;
 use Demo\Imports\RateLimiter;
 use Demo\Imports\RunRepository;
+use Demo\Imports\UuidGenerator;
 use Demo\Infrastructure\Http\HttpReadinessCheck;
 use Demo\Infrastructure\Idp\HttpTokenSource;
 use Demo\Infrastructure\Prometheus\HttpPrometheusQuery;
 use Demo\Infrastructure\Prometheus\PrometheusQuery;
+use Demo\Infrastructure\SharedCache;
 use Doctrine\DBAL\Connection;
 use Psr\Log\LoggerInterface;
 use Slimfony\Core\Auth\Authenticator;
@@ -59,7 +61,10 @@ return static function (ContainerBuilder $c): void {
     $c->register(Retry::class)->setSynthetic(true)->setPublic(true);
     $c->register(MetricsController::class)->setSynthetic(true)->setPublic(true);
     $c->register(ChaosSwitch::class)->setSynthetic(true)->setPublic(true);
-    $c->register(RateLimiter::class)->setSynthetic(true)->setPublic(true); // the limit comes from the environment
+    // one budget per kind of route, so a flood of one kind does not use up another; the limits come from the environment
+    foreach (['sandbox', 'upload', 'token', 'rotate'] as $kind) {
+        $c->register('demo.limit.' . $kind, RateLimiter::class)->setSynthetic(true)->setPublic(true);
+    }
 
     // The middleware chain, outermost first.
     $c->register(MetricsMiddleware::class)->setAutowired(true);
@@ -89,11 +94,12 @@ return static function (ContainerBuilder $c): void {
     $c->register('demo.check.nats', HttpReadinessCheck::class)->setArguments(['nats', '%env(NATS_MONITOR_URL)%/healthz']);
     $c->register('demo.check.prometheus', HttpReadinessCheck::class)->setArguments(['prometheus', '%env(PROMETHEUS_URL)%/-/ready']);
     $c->register(PrometheusQuery::class, HttpPrometheusQuery::class)->setArguments(['%env(PROMETHEUS_URL)%']);
+    $c->register(SharedCache::class);
     $c->register(StatusController::class)->setArguments([[
         new Reference(DatabaseReadinessCheck::class),
         new Reference('demo.check.nats'),
         new Reference('demo.check.prometheus'),
-    ]]);
+    ], new Reference(SharedCache::class)]);
     $c->register(StatsController::class)->setAutowired(true);
     $c->register(RuntimeController::class);
 
@@ -102,14 +108,17 @@ return static function (ContainerBuilder $c): void {
     $c->register(BatchRepository::class);
     $c->register(RunRepository::class);
     $c->register(LoadRunRepository::class);
+    $c->register(UuidGenerator::class);
     $c->register(LoadRunController::class)->setAutowired(true);
     $c->register(StartRunController::class)->setAutowired(true);
     $c->register(LatestRunController::class)->setAutowired(true);
-    $c->register(UploadController::class)->setAutowired(true);
+    $c->register(UploadController::class)->setAutowired(true)
+        ->setArgument('$sandboxLimit', new Reference('demo.limit.sandbox'))
+        ->setArgument('$uploadLimit', new Reference('demo.limit.upload'));
     $c->register(BatchController::class)->setAutowired(true);
     $c->register(HttpTokenSource::class)->setArguments(['%env(IDP_URL)%']);
-    $c->register(DemoTokenController::class)->setAutowired(true);
-    $c->register(DemoRotateController::class)->setAutowired(true);
+    $c->register(DemoTokenController::class)->setAutowired(true)->setArgument('$limit', new Reference('demo.limit.token'));
+    $c->register(DemoRotateController::class)->setAutowired(true)->setArgument('$limit', new Reference('demo.limit.rotate'));
     $c->register(KillTokens::class)->setAutowired(true);
     $c->register(ChaosController::class)->setAutowired(true);
     $c->register(ImportSummaryController::class)->setAutowired(true);

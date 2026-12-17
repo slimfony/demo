@@ -11,6 +11,7 @@ use Demo\Imports\ImportSource;
 use Demo\Imports\LockOrder;
 use Demo\Imports\RateLimiter;
 use Demo\Imports\RejectedUpload;
+use Demo\Imports\UuidGenerator;
 use Doctrine\DBAL\Connection;
 use Slimfony\Core\Auth\Principal;
 use Slimfony\Core\Database\Retry;
@@ -24,19 +25,21 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Takes a ZIP of bank statements. Two routes lead here: `/api/imports` (a verified token is required, so the
- * caller is known) and `/public/drop` (anonymous sandbox, tighter limits). The route says which one it is.
+ * caller is known) and `/public/drop` (anonymous sandbox, tighter limits). The route says which one it is. Both are rate limited per client.
  * The upload is stored and announced in one transaction; the import itself happens later, in an importer.
  */
-final class UploadController
+final readonly class UploadController
 {
-    private readonly Counter $accepted;
-    private readonly Counter $rejected;
+    private Counter $accepted;
+    private Counter $rejected;
 
     public function __construct(
-        private readonly ArchiveInspector $inspector,
-        private readonly BatchRepository $batches,
-        private readonly Retry $retry,
-        private readonly RateLimiter $sandboxLimit,
+        private ArchiveInspector $inspector,
+        private BatchRepository $batches,
+        private Retry $retry,
+        private RateLimiter $sandboxLimit,
+        private RateLimiter $uploadLimit,
+        private UuidGenerator $uuids,
         MetricsRegistry $metrics,
     ) {
         $this->accepted = $metrics->counter('imports_accepted_total', 'Uploads that were stored.', ['source']);
@@ -58,12 +61,12 @@ final class UploadController
             return new ProblemResponse(400, $requestId, 'The lock order must be "sorted" or "appearance".');
         }
 
-        // the anonymous sandbox is rationed per client; a caller with a verified token is not
-        $wait = ImportSource::Public === $source ? $this->sandboxLimit->retryAfter($request->getClientIp() ?? 'unknown') : null;
+        // every client is rationed, the anonymous sandbox more tightly than a caller with a verified token
+        $wait = (ImportSource::Public === $source ? $this->sandboxLimit : $this->uploadLimit)->retryAfter($request->getClientIp() ?? 'unknown');
         if (null !== $wait) {
             $this->rejected->inc([$source->value, 'rate_limited']);
 
-            return new ProblemResponse(429, $requestId, 'Too many uploads to the sandbox. Wait a moment, or use a token.', ['Retry-After' => (string) $wait]);
+            return new ProblemResponse(429, $requestId, ImportSource::Public === $source ? 'Too many uploads to the sandbox. Wait a moment, or use a token.' : 'Too many uploads. Wait a moment.', ['Retry-After' => (string) $wait]);
         }
 
         try {
@@ -81,7 +84,7 @@ final class UploadController
             $keyId = $this->keyId($request);
         }
 
-        $id = $this->uuid();
+        $id = $this->uuids->v4();
         $this->retry->transactional(function (Connection $connection) use ($id, $archive, $mode, $source, $subject, $keyId, $lockOrder): void {
             $this->batches->insertAccepted($connection, $id, $archive, $mode, $source, $subject, $keyId, $lockOrder);
         });
@@ -102,14 +105,5 @@ final class UploadController
         $kid = \is_array($header) ? ($header['kid'] ?? null) : null;
 
         return \is_string($kid) ? substr($kid, 0, 64) : null;
-    }
-
-    private function uuid(): string
-    {
-        $bytes = random_bytes(16);
-        $bytes[6] = \chr(\ord($bytes[6]) & 0x0F | 0x40);
-        $bytes[8] = \chr(\ord($bytes[8]) & 0x3F | 0x80);
-
-        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Demo\Tests\Generator;
 
 use Demo\Generator\LoadRunner;
+use Demo\Imports\LoadEndpoint;
 use Demo\Imports\LoadRunRepository;
 use Demo\Tests\Support\PostgresTestCase;
 
@@ -21,7 +22,7 @@ final class LoadRunnerTest extends PostgresTestCase
 
     public function testEveryRequestIsTimedAndTheDistributionIsWrittenDown(): void
     {
-        self::assertTrue($this->runs->create($this->connection, '11111111-1111-4111-8111-111111111111', 200, '/healthz'));
+        self::assertTrue($this->runs->create($this->connection, '11111111-1111-4111-8111-111111111111', 200, LoadEndpoint::Health));
         $urls = [];
         $runner = new LoadRunner($this->connection, $this->runs, 'http://api.test', send: static function (string $url, int $total, \Closure $record) use (&$urls): void {
             $urls[] = $url;
@@ -50,10 +51,10 @@ final class LoadRunnerTest extends PostgresTestCase
         });
         self::assertFalse($runner->serveOne(), 'no run is waiting');
 
-        self::assertTrue($this->runs->create($this->connection, '11111111-1111-4111-8111-111111111111', 1, '/api/runtime'));
-        self::assertFalse($this->runs->create($this->connection, '22222222-2222-4222-8222-222222222222', 1, '/healthz'), 'the first run is still going');
+        self::assertTrue($this->runs->create($this->connection, '11111111-1111-4111-8111-111111111111', 1, LoadEndpoint::Runtime));
+        self::assertFalse($this->runs->create($this->connection, '22222222-2222-4222-8222-222222222222', 1, LoadEndpoint::Health), 'the first run is still going');
 
         $runner->serveOne();
-        self::assertTrue($this->runs->create($this->connection, '22222222-2222-4222-8222-222222222222', 1, '/healthz'), 'a finished run does not block');
+        self::assertTrue($this->runs->create($this->connection, '22222222-2222-4222-8222-222222222222', 1, LoadEndpoint::Health), 'a finished run does not block');
     }
 }

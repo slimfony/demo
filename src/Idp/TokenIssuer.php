@@ -7,21 +7,21 @@ namespace Demo\Idp;
 use Firebase\JWT\JWT;
 
 /** Signs demo tokens (EdDSA). The wrong ones are wrong in exactly one way, so each shows one defence of the api. */
-final class TokenIssuer
+final readonly class TokenIssuer
 {
     public const int LIFETIME_SECONDS = 300;
     private const string SCOPE = 'import:write import:read chaos:write';
 
     /** @var \Closure(): int */
-    private readonly \Closure $now;
+    private \Closure $now;
 
     /**
      * @param (\Closure(): int)|null $now defaults to time()
      */
     public function __construct(
-        private readonly KeySet $keys,
-        private readonly string $issuer,
-        private readonly string $audience,
+        private KeySet $keys,
+        private string $issuer,
+        private string $audience,
         ?\Closure $now = null,
     ) {
         $this->now = $now ?? time(...);

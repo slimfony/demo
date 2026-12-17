@@ -327,9 +327,12 @@ final class BatchImporterTest extends PostgresTestCase
     public function testARunThatDiedAfterRecordingItsErrorsDoesNotRecordThemTwice(): void
     {
         $id = $this->queue($this->tenWithOneWrong(StatementRejected::BALANCE_MISMATCH), ImportMode::Strict);
+        $payload = $this->connection->fetchOne('SELECT payload FROM batches WHERE id = ?', [$id]);
+        $payload = \is_resource($payload) ? stream_get_contents($payload) : $payload;
         self::assertNotNull($this->importer->import($id, 'w1'));
-        // the importer died between writing the errors and closing the batch: the batch is abandoned and is taken again
-        $this->connection->executeStatement("UPDATE batches SET status = 'running', finished_at = NULL, started_at = now() - interval '5 minutes' WHERE id = ?", [$id]);
+        // the importer died between writing the errors and closing the batch: the batch is abandoned and is taken again,
+        // and it still has its payload (closing the batch is what removes it)
+        $this->connection->executeStatement("UPDATE batches SET status = 'running', finished_at = NULL, payload = ?, started_at = now() - interval '5 minutes' WHERE id = ?", [$payload, $id], [\Doctrine\DBAL\ParameterType::BINARY, \Doctrine\DBAL\ParameterType::STRING]);
 
         $result = $this->importer->import($id, 'w2');
 

@@ -33,6 +33,8 @@ The page's *Runtime* table shows which version of the demo runs. A plain build s
 
 Docker needs about 3 GB of memory for this stack.
 
+The ports are published on `127.0.0.1` only. The demo's public routes (free tokens, chaos, load runs) are meant for a private machine, not for the internet. To reach the demo from another machine on your network, set the bind address: `BIND_ADDRESS=0.0.0.0 docker compose up -d --wait` (or an address of one interface).
+
 **Contents**
 
 - [On the page](#on-the-page)
@@ -75,14 +77,14 @@ The statements come from a generator that makes valid files and, on request, fil
 | `web` | FrankenPHP with 18 PHP threads (`PHP_THREADS`), 16 of them running the worker script (`PHP_WORKERS`); serves the API and the static page |
 | `postgres` + `pgbouncer` | database, reached through a transaction pooler |
 | `idp` | small identity provider: publishes its keys (JWKS) over HTTPS and hands out demo tokens |
-| `relay` | command line process that publishes the outbox rows to NATS JetStream (several can run side by side), and announces batches that were forgotten again (the sweeper) |
+| `relay` | command line process that publishes the outbox rows to NATS JetStream (several can run side by side), announces batches that were forgotten again (the sweeper) and deletes finished batches and runs after `RETENTION_HOURS` (default 24, 0 keeps them; a batch drops its ZIP when it is finished) |
 | `generator` | command line process that serves the runs the page asks for: it uploads the ZIPs of an import and sends the requests of "Try it" (the page follows the run, so a reload does not stop it) |
 | `importer` (4 replicas) | take batches from NATS and book the statements; `docker compose up --scale importer=8` runs more |
 | `nats` | JetStream message broker |
 | `prometheus` + `grafana` | metrics, scraped every 2 seconds, with a provisioned dashboard |
 | `init` | generates random secrets into a volume once; nothing secret is in the repository |
 
-The containers run as a non-root user, with a read-only file system, no capabilities and no new privileges. PHP and Caddy use production settings: no timestamp validation, JIT, no error output, request and header limits.
+Hardening, service by service: every service has `no-new-privileges`. `web`, `idp`, `relay`, `generator` and `importer` run as a non-root user with a read-only file system and all capabilities dropped. `nats`, `prometheus` and `grafana` have their capabilities dropped but a writable file system (they write to their volumes). `postgres`, `pgbouncer` and `init` are not hardened beyond `no-new-privileges` (PostgreSQL's entry point needs some capabilities to prepare its data directory, and the others were not tried without). The secrets volume is readable by every service that mounts it, including Prometheus and Grafana. PHP and Caddy use production settings: no timestamp validation, JIT, no error output, request and header limits.
 
 ## API
 
@@ -97,14 +99,21 @@ The containers run as a non-root user, with a read-only file system, no capabili
 | `GET /api/batches`, `GET /api/import/summary`, `GET /api/import/run?since=` | the latest batches, what the importers have done so far, and where every batch uploaded since a given moment stands (public) |
 | `POST /api/import/runs`, `GET /api/import/runs/latest` | ask for a run of the page's import (JSON with `zips` 1-1000, `faults` 0-1, `mode`, `accounts` 1-500, `lock_order`; the `generator` uploads the ZIPs; 409 while a run is going), and follow the latest run (public) |
 | `POST /api/load/runs`, `GET /api/load/runs/latest` | ask for a run of the page's "Send requests" (JSON with `requests` 1-200,000 and `endpoint` `/healthz` or `/api/runtime`; 409 while a run is going), and follow the latest run (public) |
-| `POST /api/chaos/kill-importer`, `POST /api/chaos/cut-connections` | break things on purpose; need scope `chaos:write`, and answer 404 unless `CHAOS_ENABLED` is set (the compose file sets it, the Kubernetes manifests do not) |
-| `POST /api/demo-rotate` | the identity provider starts signing with a new key |
-| `POST /api/demo-token?kind=…` | a token from the demo identity provider: `valid`, `expired`, `bad_signature`, `wrong_audience` or `missing_scope` |
-| `POST /api/imports?mode=partial\|strict&lock_order=sorted\|appearance` | upload a ZIP of statements; needs a valid token with scope `import:write`. `lock_order` is how the importer locks the account rows: `sorted` (default) in a fixed order, `appearance` in the order the entries come, which makes the deadlocks visible |
-| `POST /public/drop` | the same upload without a token: anonymous sandbox with tighter limits (at most 1,200 uploads per minute and client, `SANDBOX_RATE_LIMIT`) |
+| `POST /api/chaos/kill-importer`, `POST /api/chaos/cut-connections` | break things on purpose; need scope `chaos:write`, and answer 404 unless `CHAOS_ENABLED` is set (the compose file sets it, the Kubernetes manifests do not). At most 8 kills wait at a time: more get 429 |
+| `POST /api/demo-rotate` | the identity provider starts signing with a new key (at most 10 a minute and client, `ROTATE_RATE_LIMIT`) |
+| `POST /api/demo-token?kind=…` | a token from the demo identity provider: `valid`, `expired`, `bad_signature`, `wrong_audience` or `missing_scope` (at most 60 a minute and client, `TOKEN_RATE_LIMIT`) |
+| `POST /api/imports?mode=partial\|strict&lock_order=sorted\|appearance` | upload a ZIP of statements; needs a valid token with scope `import:write`; at most 3,000 uploads a minute and client (`UPLOAD_RATE_LIMIT`). `lock_order` is how the importer locks the account rows: `sorted` (default) in a fixed order, `appearance` in the order the entries come, which makes the deadlocks visible |
+| `POST /public/drop` | the same upload without a token: anonymous sandbox with tighter limits (at most 1,200 uploads per minute and client, `SANDBOX_RATE_LIMIT`). Every limit is a separate budget per kind of route, and 429 answers carry `Retry-After` |
 | `GET /api/batches/{id}` | state of an upload; needs scope `import:read` |
 
 Every route needs a verified token unless it is marked public (deny by default); a request for an unknown path gets 401 as well, so a stranger cannot map the API. An accepted upload is stored together with an outbox row in one transaction; the batch records whether it came with a token (`jwt`), who sent it and which key vouched for it, or came from the sandbox (`public`). The demo identity provider gives tokens to anybody: that is the demo, a real provider authenticates first.
+
+### Known limits of the demo
+
+- The application connects to PostgreSQL as the database owner (`demo`), with no separate role for the importers, the API and the relay.
+- The rate limits count in the memory of one server process, so they are per pod (per container), not per cluster.
+- The public run endpoints (`/api/import/runs`, `/api/load/runs`) and the free tokens can be abused by anybody who can reach them: publish the demo only behind something that restricts access.
+- A client with an IPv6 prefix can change its address within it and so get a new budget for every address.
 
 ## Performance
 
@@ -146,7 +155,7 @@ npx playwright test    # the page in a real browser, against the running stack
 
 ## Status
 
-Version 1.1.1 (see [CHANGELOG.md](CHANGELOG.md)), on slimfony/core 1.0. The stack, the API, authentication with key rotation, both upload paths, the outbox relay with its sweeper, the importers (`partial` and `strict` mode, ordered locking), the chaos switches, the page with the live import view, the benchmarks, the Kubernetes manifests and the template script work, and are exercised by the tests, by `scripts/e2e.sh` and by a browser test in CI.
+Version 1.2.0 (see [CHANGELOG.md](CHANGELOG.md)), on slimfony/core 1.0. The stack, the API, authentication with key rotation, both upload paths, the outbox relay with its sweeper, the importers (`partial` and `strict` mode, ordered locking), the chaos switches, the page with the live import view, the benchmarks, the Kubernetes manifests and the template script work, and are exercised by the tests, by `scripts/e2e.sh` and by a browser test in CI.
 
 The numbers on the page and in the benchmarks come from one laptop-class machine running everything in Docker. They show how the pieces behave and how a change moves them; they are not a capacity figure for a cluster.
 

@@ -11,8 +11,6 @@ namespace Demo\Imports;
  */
 final class ArchiveInspector
 {
-    private const string NAME_PATTERN = '/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.xml$/';
-
     /**
      * @throws RejectedUpload
      */
@@ -59,7 +57,7 @@ final class ArchiveInspector
             $unpacked = 0;
             for ($i = 0; $i < $count; ++$i) {
                 $stat = $zip->statIndex($i);
-                if (false === $stat || 1 !== preg_match(self::NAME_PATTERN, $stat['name'])) {
+                if (false === $stat || 1 !== preg_match(ArchiveLimits::NAME_PATTERN, $stat['name'])) {
                     throw RejectedUpload::unsafeName();
                 }
                 $unpacked += $stat['size'];

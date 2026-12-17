@@ -64,4 +64,61 @@ final class StaleBatchSweeperTest extends PostgresTestCase
         self::assertSame('gave_up', $this->connection->fetchOne('SELECT reason FROM import_errors WHERE batch_id = ?', [$id]));
         self::assertSame(0, new StaleBatchSweeper(new Retry($this->connection), 1)->sweep(), 'a failed batch is finished: nobody announces it again');
     }
+
+    /** A finished batch with a statement, an entry and a rejection, finished the given time ago. */
+    private function finishedBatch(string $status, string $finishedAgo): string
+    {
+        $id = $this->batch($status, $finishedAgo);
+        $this->connection->executeStatement('UPDATE batches SET finished_at = now() - ?::interval, payload = NULL WHERE id = ?', [$finishedAgo, $id]);
+        $this->connection->executeStatement(
+            "INSERT INTO statements (batch_id, statement_id, iban, currency, period_from, period_to, opening_balance, closing_balance)
+             SELECT ?, ?, iban, 'EUR', now(), now(), 0, 10 FROM accounts LIMIT 1",
+            [$id, 'S-' . $id],
+        );
+        $this->connection->executeStatement("INSERT INTO entries (statement_pk, entry_ref, booking_date, amount, cdt_dbt) SELECT id, 'E1', current_date, 10, 'CRDT' FROM statements WHERE batch_id = ?", [$id]);
+        $this->connection->executeStatement("INSERT INTO import_errors (batch_id, file, reason) VALUES (?, 'a.xml', 'balance_mismatch')", [$id]);
+
+        return $id;
+    }
+
+    public function testFinishedBatchesBeyondTheRetentionAreDeletedWithEverythingTheyHold(): void
+    {
+        $old = $this->finishedBatch('done', '3 days');
+        $oldFailed = $this->finishedBatch('failed', '3 days');
+        $recent = $this->finishedBatch('done', '2 hours');
+        $open = $this->batch('queued', '3 days'); // old, but not finished: the sweeper's business, not the retention's
+        $this->connection->executeStatement("INSERT INTO import_runs (id, zips, fault_rate, mode, accounts, lock_order, status, created_at) VALUES (gen_random_uuid(), 1, 0, 'partial', 1, 'sorted', 'uploaded', now() - interval '3 days'), (gen_random_uuid(), 1, 0, 'partial', 1, 'sorted', 'uploaded', now())");
+        $this->connection->executeStatement("INSERT INTO import_run_items (run_id, idx, batch_id, via, http_status) SELECT id, 0, NULL, 'jwt', 202 FROM import_runs");
+        $this->connection->executeStatement("INSERT INTO load_runs (id, requests, endpoint, status, created_at) VALUES (gen_random_uuid(), 1, '/healthz', 'done', now() - interval '3 days'), (gen_random_uuid(), 1, '/healthz', 'done', now())");
+
+        self::assertSame(2, new StaleBatchSweeper(new Retry($this->connection), 120, 24)->prune());
+
+        self::assertEqualsCanonicalizing([$recent, $open], $this->connection->fetchFirstColumn('SELECT id FROM batches'));
+        self::assertSame(1, $this->rows('statements'), 'the statements of a deleted batch go with it');
+        self::assertSame(1, $this->rows('entries'), 'and their entries');
+        self::assertSame(1, $this->rows('import_errors'));
+        self::assertSame(1, $this->rows('import_runs'), 'an old run goes, with its items');
+        self::assertSame(1, $this->rows('import_run_items'));
+        self::assertSame(1, $this->rows('load_runs'));
+        self::assertNotContains($old, $this->connection->fetchFirstColumn('SELECT id FROM batches'));
+        self::assertNotContains($oldFailed, $this->connection->fetchFirstColumn('SELECT id FROM batches'));
+    }
+
+    public function testNothingIsDeletedWithoutARetention(): void
+    {
+        $this->finishedBatch('done', '30 days');
+
+        self::assertSame(0, new StaleBatchSweeper(new Retry($this->connection), 120, 0)->prune());
+        self::assertSame(1, $this->rows('batches'));
+    }
+
+    public function testOnlyABoundedNumberOfBatchesGoInOneTick(): void
+    {
+        $this->connection->executeStatement("INSERT INTO batches (id, sha256, mode, source, status, size_bytes, entries, finished_at) SELECT gen_random_uuid(), 'x', 'partial', 'jwt', 'done', 0, 0, now() - interval '3 days' FROM generate_series(1, 250)");
+        $sweeper = new StaleBatchSweeper(new Retry($this->connection), 120, 24);
+
+        self::assertSame(200, $sweeper->prune(), 'the tick stays short');
+        self::assertSame(50, $sweeper->prune(), 'the next one goes on');
+        self::assertSame(0, $this->rows('batches'));
+    }
 }

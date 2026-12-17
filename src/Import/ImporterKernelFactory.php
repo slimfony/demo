@@ -23,13 +23,13 @@ use Slimfony\Core\Kernel;
 use Slimfony\Core\Log\RequestContext;
 
 /** The composition root of an importer: a command line process, any number of which can run side by side. */
-final class ImporterKernelFactory
+final readonly class ImporterKernelFactory
 {
     private const string CONSUMER = 'importers';
 
     public function __construct(
-        private readonly Env $env,
-        private readonly string $projectDir,
+        private Env $env,
+        private string $projectDir,
     ) {}
 
     public function create(): Kernel

@@ -7,6 +7,8 @@ namespace Demo\Api\Controller;
 use Demo\Imports\ImportMode;
 use Demo\Imports\LockOrder;
 use Demo\Imports\RunRepository;
+use Demo\Imports\UuidGenerator;
+use Demo\Infrastructure\SharedCache;
 use Doctrine\DBAL\Connection;
 use Slimfony\Core\Database\Retry;
 use Slimfony\Core\Exception\HttpException;
@@ -18,11 +20,13 @@ use Symfony\Component\HttpFoundation\Response;
  * Asks for a run of the page's import. The generator service uploads the ZIPs; the answer is the id of the run, and the
  * page follows it with `GET /api/import/runs/latest`. One run at a time: while one is going the answer is 409.
  */
-final class StartRunController
+final readonly class StartRunController
 {
     public function __construct(
-        private readonly RunRepository $runs,
-        private readonly Retry $retry,
+        private RunRepository $runs,
+        private Retry $retry,
+        private UuidGenerator $uuids,
+        private SharedCache $cache,
     ) {}
 
     public function __invoke(Request $request): Response
@@ -39,11 +43,13 @@ final class StartRunController
             throw new HttpException(400, 'The run needs zips (1-1000), faults (0-1), mode, accounts and lock_order.');
         }
 
-        $id = \sprintf('%08x-%04x-4%03x-%04x-%012x', random_int(0, 0xFFFFFFFF), random_int(0, 0xFFFF), random_int(0, 0xFFF), random_int(0x8000, 0xBFFF), random_int(0, 0xFFFFFFFFFFFF));
+        $id = $this->uuids->v4();
         $created = $this->retry->transactional(fn(Connection $connection): bool => $this->runs->create($connection, $id, $zips, $faults, $mode, $accounts, $order));
         if (!$created) {
             throw new HttpException(409, 'A run is still going.');
         }
+
+        $this->cache->forget(LatestRunController::CACHE_KEY); // the page's next look must show this run
 
         return new JsonResponse(['id' => $id], 202, ['Cache-Control' => 'no-store']);
     }

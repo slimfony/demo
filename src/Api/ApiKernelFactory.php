@@ -28,11 +28,11 @@ use Slimfony\Core\Observability\MetricsRegistry;
  * The composition root of the api. Everything that needs a secret or an environment value is built here, at boot,
  * and handed to the container as a synthetic service: the compiled container (built at image build time) holds no secrets.
  */
-final class ApiKernelFactory
+final readonly class ApiKernelFactory
 {
     public function __construct(
-        private readonly Env $env,
-        private readonly string $projectDir,
+        private Env $env,
+        private string $projectDir,
     ) {}
 
     public function create(): Kernel
@@ -82,10 +82,28 @@ final class ApiKernelFactory
                 Retry::class => $retry,
                 Authenticator::class => $authenticator,
                 ChaosSwitch::class => new ChaosSwitch($this->env->bool('CHAOS_ENABLED')),
-                RateLimiter::class => new RateLimiter(new ApcuWindowCounter(), $this->env->int('SANDBOX_RATE_LIMIT', 1200)), // uploads per minute and client
+                ...$this->limiters(),
                 MetricsController::class => new MetricsController($metrics, $this->env->string('METRICS_TOKEN')),
             ],
         );
+    }
+
+    /**
+     * One limiter per kind of route, each with its own budget per minute and client (the environment can change them).
+     * A token upload is not meant to be slow (the page's own import sends thousands), the token and rotate routes are used by hand.
+     *
+     * @return array<string, RateLimiter>
+     */
+    private function limiters(): array
+    {
+        $counter = new ApcuWindowCounter();
+
+        return [
+            'demo.limit.sandbox' => new RateLimiter($counter, $this->env->int('SANDBOX_RATE_LIMIT', 1200), name: 'sandbox'),
+            'demo.limit.upload' => new RateLimiter($counter, $this->env->int('UPLOAD_RATE_LIMIT', 3000), name: 'upload'),
+            'demo.limit.token' => new RateLimiter($counter, $this->env->int('TOKEN_RATE_LIMIT', 60), name: 'token'),
+            'demo.limit.rotate' => new RateLimiter($counter, $this->env->int('ROTATE_RATE_LIMIT', 10), name: 'rotate'),
+        ];
     }
 
     private function databaseUrl(): string

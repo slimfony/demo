@@ -15,10 +15,9 @@ final class StatementRules
      */
     public function check(Statement $statement): void
     {
-        foreach ($statement->entries as $entry) {
-            if ($entry->cents < 1 || $entry->cents > self::MAX_ENTRY_CENTS) {
-                throw new StatementRejected(StatementRejected::SCHEMA_INVALID, $statement->file, \sprintf('Entry %s has the amount %s; an amount is more than zero and at most %s.', $entry->reference, Money::format($entry->cents), Money::format(self::MAX_ENTRY_CENTS)), $statement->id);
-            }
+        $outOfRange = array_find($statement->entries, static fn(Entry $entry): bool => $entry->cents < 1 || $entry->cents > self::MAX_ENTRY_CENTS);
+        if (null !== $outOfRange) {
+            throw new StatementRejected(StatementRejected::SCHEMA_INVALID, $statement->file, \sprintf('Entry %s has the amount %s; an amount is more than zero and at most %s.', $outOfRange->reference, Money::format($outOfRange->cents), Money::format(self::MAX_ENTRY_CENTS)), $statement->id);
         }
 
         $expected = $statement->openingCents + $statement->entriesCents();

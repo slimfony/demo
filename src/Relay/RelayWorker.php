@@ -76,6 +76,7 @@ final class RelayWorker
                 $this->swept->inc(by: $count);
                 $this->logger->warning('Batches that were forgotten are announced again', ['count' => $count]);
             }
+            $this->sweeper->prune();
         } catch (\Throwable $e) {
             $this->failures->inc();
             $this->logger->error('The sweep failed, it is tried again later', ['exception' => $e]);

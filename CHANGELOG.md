@@ -4,8 +4,23 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-17
+
+A security, hardening and speed release after a vulnerability review (see the README, *Known limits of the demo*). The new indexes exist on a fresh database only: an existing stack needs `docker compose down -v` once to get them, and the ports are now reachable from this machine only unless `BIND_ADDRESS` says otherwise.
+
+### Fixed
+- The token, the key rotation and the token upload routes are rate limited per client, each with its own budget (`TOKEN_RATE_LIMIT` 60, `ROTATE_RATE_LIMIT` 10, `UPLOAD_RATE_LIMIT` 3,000 a minute); before, only the anonymous sandbox was, so a free token made the limits meaningless.
+- A finished batch drops its ZIP, and the relay deletes finished batches (with their statements, entries and errors), import runs and load runs after `RETENTION_HOURS` (24; 0 keeps them), a few hundred rows per sweep; before, every upload stayed in the database for good.
+- At most 8 kill tokens wait at a time: a further "Kill an importer" answers 429 instead of filling the table.
+- The published ports (page, HTTPS, Grafana) are bound to `127.0.0.1`; `BIND_ADDRESS` opens them to other machines.
+- The README says what is hardened and what is not (nats, prometheus and grafana drop their capabilities; postgres and pgbouncer do not), lists the known limits of the demo, and the Kubernetes README says that a restarted identity provider needs the `idp-ca` Secret copied again; the Kubernetes manifests point at the image tag 1.1.1.
+- The sweeper's scan, the summary and the latest runs have indexes; the page's summary reads an index instead of the whole table.
+
 ### Changed
-- Dependencies updated: slimfony/core stays on 1.0.5; php-jwt 7.3, Symfony 8.2, PHPUnit 13.5, PHPStan 2.4 and the other development tools; Playwright 1.66 for the browser tests.
+- The status, the latest import run and the latest load run are computed once a second for all visitors; when the shared status, stats, summary or run answer expires, one request computes the next while the others get the old one.
+- The Mercure hub gets its events over one kept-alive connection per process, the rejections of a batch are written with one statement, and the memory gauge is sampled once a second; each web worker serves 100,000 requests before it is restarted (was 5,000).
+- The page asks the browser to load its modules and the font early.
+- Dependencies updated: slimfony/core 1.0.6; php-jwt 7.3, Symfony 8.2, PHPUnit 13.5, PHPStan 2.4 and the other development tools; Playwright 1.66 for the browser tests.
 
 ## [1.1.1] - 2026-11-23
 
@@ -143,7 +158,8 @@ First release: a complete service on slimfony/core 0.3.0, started with one `dock
 - **Metrics** of the API, the relay and every importer, scraped by Prometheus; Grafana panels for all of them.
 - **Quality:** PHPStan at max level, PER-CS, behavioural tests (also against a real PostgreSQL), an end-to-end script that starts the stack and checks it, CI on GitHub Actions.
 
-[Unreleased]: https://github.com/slimfony/demo/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/slimfony/demo/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/slimfony/demo/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/slimfony/demo/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/slimfony/demo/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/slimfony/demo/compare/v0.7.0...v1.0.0

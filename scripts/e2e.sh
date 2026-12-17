@@ -24,6 +24,7 @@ curl -sf "$base/api/sample.zip?seed=1&files=10" -o "$zip"
 curl -sf "$base/api/sample.zip?seed=2&files=3&fault_rate=1&fault=balance_mismatch" -o "$bad"
 
 token() { curl -sf -X POST "$base/api/demo-token?kind=$1" | sed 's/.*"token":"\([^"]*\)".*/\1/'; }
+valid=$(token valid) # one token for the checks below: the token route is rate limited
 upload() { status -X POST -H "Authorization: Bearer $(token "$1")" --data-binary @"$zip" "$base/api/imports"; }
 
 [ "$(status -X POST --data-binary @"$zip" $base/api/imports)" = 401 ] || fail "an upload without a token must be 401"
@@ -32,17 +33,17 @@ upload() { status -X POST -H "Authorization: Bearer $(token "$1")" --data-binary
 [ "$(upload wrong_audience)" = 401 ] || fail "a token for another audience must be 401"
 [ "$(upload missing_scope)" = 403 ] || fail "a token without the scope must be 403"
 
-response=$(curl -sf -X POST -H "Authorization: Bearer $(token valid)" --data-binary @"$zip" "$base/api/imports")
+response=$(curl -sf -X POST -H "Authorization: Bearer $valid" --data-binary @"$zip" "$base/api/imports")
 echo "$response" | grep -q '"source":"jwt"' || fail "the valid upload was not accepted: $response"
 id=$(echo "$response" | sed 's/.*"id":"\([^"]*\)".*/\1/')
-curl -sf -H "Authorization: Bearer $(token valid)" "$base/api/batches/$id" | grep -q '"subject":"demo-client"' || fail "the batch does not record who sent it"
+curl -sf -H "Authorization: Bearer $valid" "$base/api/batches/$id" | grep -q '"subject":"demo-client"' || fail "the batch does not record who sent it"
 
 # the importers pick the batch up from NATS and book it: wait for the result
-wait_for() { for _ in $(seq 1 40); do curl -sf -H "Authorization: Bearer $(token valid)" "$base/api/batches/$1" | grep -q "$2" && return 0; sleep 1; done; return 1; }
+wait_for() { for _ in $(seq 1 40); do curl -sf -H "Authorization: Bearer $valid" "$base/api/batches/$1" | grep -q "$2" && return 0; sleep 1; done; return 1; }
 wait_for "$id" '"status":"done".*"statements_ok":10' || fail "the batch of ten good statements was not imported"
 
 # strict mode: one bad statement rolls the whole ZIP back
-strict=$(curl -sf -X POST -H "Authorization: Bearer $(token valid)" --data-binary @"$bad" "$base/api/imports?mode=strict" | sed 's/.*"id":"\([^"]*\)".*/\1/')
+strict=$(curl -sf -X POST -H "Authorization: Bearer $valid" --data-binary @"$bad" "$base/api/imports?mode=strict" | sed 's/.*"id":"\([^"]*\)".*/\1/')
 wait_for "$strict" '"status":"failed".*"statements_ok":0' || fail "the strict batch with bad statements was not rolled back"
 
 [ "$(status -X POST --data-binary @"$zip" $base/public/drop)" = 202 ] || fail "the public sandbox must accept a small ZIP"

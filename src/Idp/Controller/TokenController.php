@@ -13,9 +13,9 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /** Demo only: a real identity provider authenticates the client first. Here anybody on the internal network may ask. */
-final class TokenController
+final readonly class TokenController
 {
-    public function __construct(private readonly TokenIssuer $issuer) {}
+    public function __construct(private TokenIssuer $issuer) {}
 
     public function __invoke(Request $request): Response
     {

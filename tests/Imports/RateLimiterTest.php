@@ -26,4 +26,23 @@ final class RateLimiterTest extends TestCase
         $now += 60; // a new window
         self::assertNull($limiter->retryAfter('a'));
     }
+
+    public function testEachNamedLimiterHasItsOwnBudgetForTheSameClient(): void
+    {
+        $counter = new ArrayWindowCounter();
+        $tokens = new RateLimiter($counter, 1, name: 'token');
+        $uploads = new RateLimiter($counter, 1, name: 'upload');
+
+        self::assertNull($tokens->retryAfter('a'));
+        self::assertNotNull($tokens->retryAfter('a'));
+        self::assertNull($uploads->retryAfter('a'), 'a flood of tokens does not use up the uploads');
+    }
+
+    public function testALimitOrWindowThatCannotWorkIsRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        $limiter = new RateLimiter(new ArrayWindowCounter(), 0);
+        $limiter->retryAfter('a'); // not reached
+    }
 }

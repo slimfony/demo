@@ -16,23 +16,23 @@ use Slimfony\Core\Observability\ProcessMetricsEndpoint;
  * One turn of an importer's loop: ask the stream for a batch, import it, count and announce the result, answer Prometheus.
  * A message is acknowledged only after its batch is imported; if the import throws, the message comes back later.
  */
-final class ImporterWorker
+final readonly class ImporterWorker
 {
     public function __construct(
-        private readonly Consumer $consumer,
-        private readonly BatchImporter $importer,
-        private readonly ProcessMetricsEndpoint $endpoint,
-        private readonly EventPublisher $events,
-        private readonly LoggerInterface $logger,
-        private readonly string $worker,
-        private readonly Counter $batches,
-        private readonly Counter $statements,
-        private readonly Counter $rejections,
-        private readonly Counter $entries,
-        private readonly Counter $failures,
-        private readonly Counter $deadLettered,
-        private readonly Histogram $duration,
-        private readonly Histogram $stages, // the same import_stage_seconds as the importer's, for the stage 'events'
+        private Consumer $consumer,
+        private BatchImporter $importer,
+        private ProcessMetricsEndpoint $endpoint,
+        private EventPublisher $events,
+        private LoggerInterface $logger,
+        private string $worker,
+        private Counter $batches,
+        private Counter $statements,
+        private Counter $rejections,
+        private Counter $entries,
+        private Counter $failures,
+        private Counter $deadLettered,
+        private Histogram $duration,
+        private Histogram $stages, // the same import_stage_seconds as the importer's, for the stage 'events'
     ) {}
 
     /** @param array<string, bool|float|int|string|null> $data */

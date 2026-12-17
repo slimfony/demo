@@ -13,7 +13,6 @@ use Demo\Imports\RejectedUpload;
  */
 final class ArchiveReader
 {
-    private const string NAME_PATTERN = '/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.xml$/';
     private const int CHUNK = 16_384;
 
     /**
@@ -56,7 +55,7 @@ final class ArchiveReader
             $total = 0;
             for ($i = 0; $i < $zip->numFiles; ++$i) {
                 $name = (string) $zip->getNameIndex($i);
-                if (1 !== preg_match(self::NAME_PATTERN, $name)) {
+                if (1 !== preg_match(ArchiveLimits::NAME_PATTERN, $name)) {
                     throw RejectedUpload::unsafeName();
                 }
                 $stream = $zip->getStream($name);
