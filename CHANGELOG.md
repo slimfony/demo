@@ -4,6 +4,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Changed
+- Dependencies updated: slimfony/core stays on 1.0.5; php-jwt 7.3, Symfony 8.2, PHPUnit 13.5, PHPStan 2.4 and the other development tools; Playwright 1.66 for the browser tests.
+
 ## [1.1.1] - 2026-11-23
 
 ### Fixed
