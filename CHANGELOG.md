@@ -4,6 +4,11 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-22
+
+### Changed
+- Uses slimfony/core 2.0.1 (the container that a Kernel compiles at boot resolves `%env()%` placeholders; the demo's images use the compiled cache and were not affected).
+
 ## [2.0.0] - 2026-12-22
 
 PHP 8.6 is the minimum now (the image runs 8.6.1 on FrankenPHP 1.14.2), on slimfony/core 2.0 with the Symfony 8.2 components.
@@ -174,7 +179,8 @@ First release: a complete service on slimfony/core 0.3.0, started with one `dock
 - **Metrics** of the API, the relay and every importer, scraped by Prometheus; Grafana panels for all of them.
 - **Quality:** PHPStan at max level, PER-CS, behavioural tests (also against a real PostgreSQL), an end-to-end script that starts the stack and checks it, CI on GitHub Actions.
 
-[Unreleased]: https://github.com/slimfony/demo/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/slimfony/demo/compare/v2.0.1...HEAD
+[2.0.1]: https://github.com/slimfony/demo/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/slimfony/demo/compare/v1.2.0...v2.0.0
 [1.2.0]: https://github.com/slimfony/demo/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/slimfony/demo/compare/v1.1.0...v1.1.1

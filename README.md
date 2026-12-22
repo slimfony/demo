@@ -162,7 +162,7 @@ npx playwright test    # the page in a real browser, against the running stack
 
 ## Status
 
-Version 2.0.0 (see [CHANGELOG.md](CHANGELOG.md)), on slimfony/core 2.0 and PHP 8.6. The stack, the API, authentication with key rotation, both upload paths, the outbox relay with its sweeper, the importers (`partial` and `strict` mode, ordered locking), the chaos switches, the page with the live import view, the benchmarks, the Kubernetes manifests and the template script work, and are exercised by the tests, by `scripts/e2e.sh` and by a browser test in CI.
+Version 2.0.1 (see [CHANGELOG.md](CHANGELOG.md)), on slimfony/core 2.0 and PHP 8.6. The stack, the API, authentication with key rotation, both upload paths, the outbox relay with its sweeper, the importers (`partial` and `strict` mode, ordered locking), the chaos switches, the page with the live import view, the benchmarks, the Kubernetes manifests and the template script work, and are exercised by the tests, by `scripts/e2e.sh` and by a browser test in CI.
 
 The numbers on the page and in the benchmarks come from one laptop-class machine running everything in Docker. They show how the pieces behave and how a change moves them; they are not a capacity figure for a cluster.
 

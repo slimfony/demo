@@ -468,16 +468,16 @@
         },
         {
             "name": "slimfony/core",
-            "version": "v2.0.0",
+            "version": "v2.0.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/slimfony/core.git",
-                "reference": "8be46dc1f3a0981a4ec4ed2a0a876dbd7299e4fb"
+                "reference": "aa733d68830d9f684eecbd50e7a24ca4ab65b0c6"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/slimfony/core/zipball/8be46dc1f3a0981a4ec4ed2a0a876dbd7299e4fb",
-                "reference": "8be46dc1f3a0981a4ec4ed2a0a876dbd7299e4fb",
+                "url": "https://api.github.com/repos/slimfony/core/zipball/aa733d68830d9f684eecbd50e7a24ca4ab65b0c6",
+                "reference": "aa733d68830d9f684eecbd50e7a24ca4ab65b0c6",
                 "shasum": ""
             },
             "require": {
@@ -543,10 +543,10 @@
             ],
             "support": {
                 "issues": "https://github.com/slimfony/core/issues",
-                "source": "https://github.com/slimfony/core/tree/v2.0.0"
+                "source": "https://github.com/slimfony/core/tree/v2.0.1"
             },
-            "time": "2026-12-22T06:13:40+00:00",
-            "published-time": "2026-12-22T06:15:06+00:00"
+            "time": "2026-12-22T07:27:18+00:00",
+            "published-time": "2026-12-22T07:28:53+00:00"
         },
         {
             "name": "symfony/dependency-injection",
