@@ -10,16 +10,24 @@ namespace Demo\Camt;
  */
 final readonly class CamtParser
 {
-    private const string NAMESPACE = 'urn:iso:std:iso:20022:tech:xsd:camt.053.001.02';
+    // (not NAMESPACE: PHP 8.6 deprecates a class constant of that name)
+    private const string CAMT_NAMESPACE = 'urn:iso:std:iso:20022:tech:xsd:camt.053.001.02';
     private const int MAX_BYTES = 262_144;
 
+    /**
+     * @param non-empty-string $schemaPath
+     */
     public function __construct(private string $schemaPath) {}
 
     /**
      * @throws StatementRejected
      */
+    #[\NoDiscard]
     public function parse(string $xml, string $file): Statement
     {
+        if ('' === $xml) {
+            throw new StatementRejected(StatementRejected::SCHEMA_INVALID, $file, 'The file is empty.');
+        }
         if (\strlen($xml) > self::MAX_BYTES) {
             throw new StatementRejected(StatementRejected::TOO_LARGE, $file, \sprintf('The file is larger than %d bytes.', self::MAX_BYTES));
         }
@@ -38,7 +46,7 @@ final readonly class CamtParser
     private function read(\DOMDocument $dom, string $file): Statement
     {
         $xpath = new \DOMXPath($dom);
-        $xpath->registerNamespace('c', self::NAMESPACE);
+        $xpath->registerNamespace('c', self::CAMT_NAMESPACE);
 
         $opening = null;
         $closing = null;
@@ -80,6 +88,9 @@ final readonly class CamtParser
         );
     }
 
+    /**
+     * @param non-empty-string $xml
+     */
     private function load(string $xml, string $file): \DOMDocument
     {
         $previous = libxml_use_internal_errors(true);
@@ -91,8 +102,7 @@ final readonly class CamtParser
                 throw new StatementRejected(StatementRejected::UNSAFE_DOCUMENT, $file, 'A document type declaration is not accepted.');
             }
             if (null === $dom->documentElement || !$dom->schemaValidate($this->schemaPath)) {
-                $errors = libxml_get_errors();
-                $first = $errors[0] ?? null;
+                $first = array_first(libxml_get_errors());
                 throw new StatementRejected(
                     StatementRejected::SCHEMA_INVALID,
                     $file,

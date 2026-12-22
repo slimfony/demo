@@ -7,6 +7,7 @@ namespace Demo\Tests\Generator;
 use Demo\Generator\LoadRunner;
 use Demo\Imports\LoadEndpoint;
 use Demo\Imports\LoadRunRepository;
+use Demo\Infrastructure\Http\ServiceUrl;
 use Demo\Tests\Support\PostgresTestCase;
 
 /** The run of the page's "Try it" against a real PostgreSQL: asked for, sent, measured, followed. */
@@ -24,7 +25,7 @@ final class LoadRunnerTest extends PostgresTestCase
     {
         self::assertTrue($this->runs->create($this->connection, '11111111-1111-4111-8111-111111111111', 200, LoadEndpoint::Health));
         $urls = [];
-        $runner = new LoadRunner($this->connection, $this->runs, 'http://api.test', send: static function (string $url, int $total, \Closure $record) use (&$urls): void {
+        $runner = new LoadRunner($this->connection, $this->runs, new ServiceUrl('API_URL', 'http://api.test'), send: static function (string $url, int $total, \Closure $record) use (&$urls): void {
             $urls[] = $url;
             for ($i = 1; $i <= $total; ++$i) {
                 $record($i / 1000, 0 !== $i % 50); // 1 ms, 2 ms, ... 200 ms; every 50th request fails
@@ -46,7 +47,7 @@ final class LoadRunnerTest extends PostgresTestCase
 
     public function testOneRunAtATimeAndNothingToDoMeansNothingHappens(): void
     {
-        $runner = new LoadRunner($this->connection, $this->runs, 'http://api.test', send: static function (string $url, int $total, \Closure $record): void {
+        $runner = new LoadRunner($this->connection, $this->runs, new ServiceUrl('API_URL', 'http://api.test'), send: static function (string $url, int $total, \Closure $record): void {
             $record(0.001, true);
         });
         self::assertFalse($runner->serveOne(), 'no run is waiting');

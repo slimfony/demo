@@ -23,7 +23,7 @@ final readonly class BatchListController
 
     public function __invoke(Request $request): Response
     {
-        $limit = max(1, min(self::MAX, $request->query->getInt('limit', 20)));
+        $limit = clamp($request->query->getInt('limit', 20), 1, self::MAX);
 
         return new JsonResponse(
             ['batches' => $this->retry->read(fn(Connection $connection): array => $this->batches->recent($connection, $limit))],

@@ -12,25 +12,21 @@ namespace Demo\Imports;
  */
 final class RateLimiter
 {
-    /** @var \Closure(): int */
-    private readonly \Closure $now;
-
     /**
-     * @param (\Closure(): int)|null $now seconds; defaults to time()
+     * @param \Closure(): int $now seconds since the epoch
      */
     public function __construct(
         private readonly WindowCounter $counter,
         private int $limit { set => $value >= 1 ? $value : throw new \InvalidArgumentException('The limit must be positive.'); },
         private int $windowSeconds = 60 { set => $value >= 1 ? $value : throw new \InvalidArgumentException('The window must be positive.'); },
-        ?\Closure $now = null,
+        private readonly \Closure $now = time(...),
         private readonly string $name = 'sandbox',
-    ) {
-        $this->now = $now ?? time(...);
-    }
+    ) {}
 
     /**
      * @return int|null null when the client may go on, else the seconds until the next window starts
      */
+    #[\NoDiscard]
     public function retryAfter(string $client): ?int
     {
         $now = ($this->now)();

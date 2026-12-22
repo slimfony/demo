@@ -16,6 +16,7 @@ abstract class PostgresTestCase extends TestCase
 {
     protected Connection $connection;
 
+    #[\Override]
     protected function setUp(): void
     {
         if (!\is_string(getenv('TEST_DATABASE_URL')) || '' === getenv('TEST_DATABASE_URL')) {

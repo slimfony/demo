@@ -64,7 +64,7 @@ final class ArchiveInspectorTest extends TestCase
     public function testABadUploadIsRefusedWithItsReason(string $bytes, ArchiveLimits $limits, string $reason): void
     {
         try {
-            new ArchiveInspector()->inspect($bytes, $limits);
+            (void) new ArchiveInspector()->inspect($bytes, $limits);
             self::fail('The upload should have been refused.');
         } catch (RejectedUpload $e) {
             self::assertSame($reason, $e->reason);

@@ -10,6 +10,7 @@ use Demo\Camt\StatementRejected;
 use Demo\Camt\StatementRules;
 use Demo\Import\ArchiveReader;
 use Demo\Import\BatchImporter;
+use Demo\Import\BatchStatus;
 use Demo\Import\ImportRepository;
 use Demo\Import\ImportResult;
 use Demo\Import\StatementWriter;
@@ -89,7 +90,7 @@ final class BatchImporterTest extends PostgresTestCase
         $result = $this->importer->import($id, 'w1');
 
         self::assertInstanceOf(ImportResult::class, $result);
-        self::assertSame([ImportResult::DONE, 10, 0], [$result->status, $result->statementsOk, $result->statementsFailed]);
+        self::assertSame([BatchStatus::Done, 10, 0], [$result->status, $result->statementsOk, $result->statementsFailed]);
         self::assertSame(10, $this->rows('statements'));
         self::assertSame($result->entries, $this->rows('entries'));
         self::assertSame(['done', 'w1', 10, 0], array_values((array) $this->connection->fetchAssociative('SELECT status, worker, statements_ok, statements_failed FROM batches WHERE id = ?', [$id])));
@@ -102,7 +103,7 @@ final class BatchImporterTest extends PostgresTestCase
         $result = $this->importer->import($id, 'w1');
 
         self::assertNotNull($result);
-        self::assertSame([ImportResult::DONE, 9, 1, 0], [$result->status, $result->statementsOk, $result->statementsFailed, $result->rolledBack]);
+        self::assertSame([BatchStatus::Done, 9, 1, 0], [$result->status, $result->statementsOk, $result->statementsFailed, $result->rolledBack]);
         self::assertSame(9, $this->rows('statements'));
         $error = $this->connection->fetchAssociative('SELECT file, reason FROM import_errors');
         self::assertSame(['file' => 'statement-05.xml', 'reason' => 'balance_mismatch'], $error);
@@ -129,7 +130,7 @@ final class BatchImporterTest extends PostgresTestCase
         $result = $this->importer->import($id, 'w1');
 
         self::assertNotNull($result);
-        self::assertSame([ImportResult::FAILED, 0, 1, 9], [$result->status, $result->statementsOk, $result->statementsFailed, $result->rolledBack]);
+        self::assertSame([BatchStatus::Failed, 0, 1, 9], [$result->status, $result->statementsOk, $result->statementsFailed, $result->rolledBack]);
         self::assertSame(0, $this->rows('statements'), 'nothing of the ZIP is in the database');
         self::assertSame(0, $this->rows('entries'));
         self::assertSame($before, $this->balanceOf(1), 'the account balances did not move');
@@ -155,7 +156,7 @@ final class BatchImporterTest extends PostgresTestCase
         $result = $this->importer->import($this->queue($this->generator->files(1, 10), ImportMode::Strict), 'w1');
 
         self::assertNotNull($result);
-        self::assertSame([ImportResult::DONE, 10], [$result->status, $result->statementsOk]);
+        self::assertSame([BatchStatus::Done, 10], [$result->status, $result->statementsOk]);
         self::assertSame(10, $this->rows('statements'));
     }
 
@@ -171,7 +172,8 @@ final class BatchImporterTest extends PostgresTestCase
     public function testTheSameStatementCannotBeImportedTwice(): void
     {
         $files = $this->generator->files(1, 10);
-        $this->importer->import($this->queue($files), 'w1');
+        $first = $this->importer->import($this->queue($files), 'w1');
+        self::assertSame(10, $first?->statementsOk);
 
         $second = $this->importer->import($this->queue($files), 'w1');
 
@@ -188,7 +190,7 @@ final class BatchImporterTest extends PostgresTestCase
         $result = $this->importer->import($id, 'w1');
 
         self::assertNotNull($result);
-        self::assertSame(ImportResult::FAILED, $result->status);
+        self::assertSame(BatchStatus::Failed, $result->status);
         self::assertSame('too_many_files', $this->connection->fetchOne('SELECT reason FROM import_errors WHERE batch_id = ?', [$id]));
         self::assertSame(0, $this->rows('statements'));
     }
@@ -199,7 +201,7 @@ final class BatchImporterTest extends PostgresTestCase
         $reader = new ArchiveReader();
 
         try {
-            $reader->read($bomb, new ArchiveLimits(maxBytes: 1_000_000, maxFiles: 5, maxUnpackedBytes: 1_048_576));
+            (void) $reader->read($bomb, new ArchiveLimits(maxBytes: 1_000_000, maxFiles: 5, maxUnpackedBytes: 1_048_576));
             self::fail('The reader should have stopped.');
         } catch (RejectedUpload $e) {
             self::assertSame('too_much_data', $e->reason);
@@ -233,7 +235,7 @@ final class BatchImporterTest extends PostgresTestCase
             stages: $registry->histogram('import_stage_seconds', 'Stage time.', ['stage']),
         );
 
-        $importer->import($this->queue($this->generator->files(1, 3)), 'w1');
+        self::assertNotNull($importer->import($this->queue($this->generator->files(1, 3)), 'w1'));
 
         foreach (['claim', 'unzip', 'parse', 'write', 'finish'] as $stage) {
             self::assertStringContainsString('import_stage_seconds_count{stage="' . $stage . '"} 1', $registry->render());
@@ -277,7 +279,7 @@ final class BatchImporterTest extends PostgresTestCase
         $result = $this->importer->import($id, 'w1');
 
         self::assertNotNull($result);
-        self::assertSame([ImportResult::DONE, 9, 1], [$result->status, $result->statementsOk, $result->statementsFailed]);
+        self::assertSame([BatchStatus::Done, 9, 1], [$result->status, $result->statementsOk, $result->statementsFailed]);
         self::assertSame(9, $this->rows('statements'));
         self::assertSame(['file' => 'statement-05.xml', 'reason' => $reason], $this->connection->fetchAssociative('SELECT file, reason FROM import_errors'));
         self::assertSame('done', $this->connection->fetchOne('SELECT status FROM batches WHERE id = ?', [$id]));
@@ -289,7 +291,7 @@ final class BatchImporterTest extends PostgresTestCase
         $result = $this->importer->import($this->queue($this->tenWithOneUnbookable($kind), ImportMode::Strict), 'w1');
 
         self::assertNotNull($result);
-        self::assertSame([ImportResult::FAILED, 0, 1, 9], [$result->status, $result->statementsOk, $result->statementsFailed, $result->rolledBack]);
+        self::assertSame([BatchStatus::Failed, 0, 1, 9], [$result->status, $result->statementsOk, $result->statementsFailed, $result->rolledBack]);
         self::assertSame(0, $this->rows('statements'));
         self::assertSame(1, $this->rows('import_errors', "reason = '$reason'"));
     }
@@ -314,10 +316,10 @@ final class BatchImporterTest extends PostgresTestCase
 
             self::assertNotNull($result, $mode->value);
             if (ImportMode::Partial === $mode) { // the statements that do not touch the full account are booked, the others are accounted for
-                self::assertSame([ImportResult::DONE, 10], [$result->status, $result->statementsOk + $result->statementsFailed]);
+                self::assertSame([BatchStatus::Done, 10], [$result->status, $result->statementsOk + $result->statementsFailed]);
                 self::assertGreaterThan(0, $result->statementsOk);
             } else {
-                self::assertSame([ImportResult::FAILED, 0], [$result->status, $result->statementsOk]);
+                self::assertSame([BatchStatus::Failed, 0], [$result->status, $result->statementsOk]);
             }
             self::assertSame(StatementRejected::SCHEMA_INVALID, $this->connection->fetchOne("SELECT reason FROM import_errors WHERE file = ? AND reason <> 'rolled_back'", [$full->file]), $mode->value);
             $this->connection->executeStatement('DELETE FROM entries; DELETE FROM statements; DELETE FROM import_errors');

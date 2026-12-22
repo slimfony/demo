@@ -7,6 +7,7 @@ namespace Demo\Tests\Api\Controller;
 use Demo\Api\Controller\DemoRotateController;
 use Demo\Api\Controller\DemoTokenController;
 use Demo\Imports\RateLimiter;
+use Demo\Infrastructure\Http\ServiceUrl;
 use Demo\Infrastructure\Idp\HttpTokenSource;
 use Demo\Tests\Support\ArrayWindowCounter;
 use PHPUnit\Framework\TestCase;
@@ -17,7 +18,7 @@ final class DemoControllersTest extends TestCase
 {
     private function source(): HttpTokenSource
     {
-        return new HttpTokenSource('https://idp.test', static fn(string $url): string => str_contains($url, '/rotate') ? '{"kid":"k1"}' : '{"token":"a.b.c"}');
+        return new HttpTokenSource(new ServiceUrl('IDP_URL', 'https://idp.test'), static fn(string $url): string => str_contains($url, '/rotate') ? '{"kid":"k1"}' : '{"token":"a.b.c"}');
     }
 
     public function testAClientGetsSoManyTokensAMinuteAndEachClientItsOwn(): void

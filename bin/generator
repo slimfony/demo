@@ -18,21 +18,15 @@ require __DIR__ . '/../vendor/autoload.php';
 
 // The process that uploads the ZIPs of the page's import runs: it waits for a run in the database, serves it and waits again.
 $env = Env::fromGlobals();
+$setup = new ProcessSetup($env);
 $logger = new JsonStdoutLogger($env->string('LOG_LEVEL', 'info'), new RequestContext());
-$connection = new ProcessSetup($env)->connection('demo-generator');
-$generator = new RunGenerator(
-    $connection,
-    new RunRepository(),
-    new StatementGenerator(),
-    new HttpTokenSource($env->string('IDP_URL')),
-    rtrim($env->string('API_URL'), '/'),
-    $logger,
-);
-
-$loadRunner = new LoadRunner($connection, new LoadRunRepository(), rtrim($env->string('API_URL'), '/'), $logger);
+$connection = $setup->connection('demo-generator');
+$api = $setup->url('API_URL');
+$generator = new RunGenerator($connection, new RunRepository(), new StatementGenerator(), new HttpTokenSource($setup->url('IDP_URL')), $api, $logger);
+$loadRunner = new LoadRunner($connection, new LoadRunRepository(), $api, $logger);
 
 $logger->info('Run generator started');
-while (true) {
+for (;;) { // the container ends the process
     try {
         if (!$generator->serveOne() && !$loadRunner->serveOne()) {
             usleep(300_000);

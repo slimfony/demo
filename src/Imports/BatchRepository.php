@@ -46,10 +46,7 @@ final class BatchRepository
                 coalesce(sum(statements_ok), 0) AS statements_booked, coalesce(sum(statements_failed), 0) AS statements_failed,
                 coalesce(sum(entries_booked), 0) AS entries_booked FROM batches",
         );
-        $batches = [];
-        foreach (false === $counts ? [] : $counts as $name => $value) {
-            $batches[$name] = is_numeric($value) ? (int) $value : 0;
-        }
+        $batches = array_map(static fn(mixed $value): int => is_numeric($value) ? (int) $value : 0, false === $counts ? [] : $counts);
         $reasons = [];
         foreach ($connection->fetchAllAssociative('SELECT reason, count(*) AS n FROM import_errors GROUP BY reason ORDER BY n DESC') as $row) {
             if (\is_string($row['reason']) && is_numeric($row['n'])) {

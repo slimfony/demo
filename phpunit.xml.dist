@@ -4,15 +4,26 @@
          bootstrap="vendor/autoload.php"
          colors="true"
          cacheDirectory=".phpunit.cache"
+         executionOrder="random"
          failOnWarning="true"
          failOnRisky="true"
          failOnDeprecation="true"
          failOnNotice="true"
+         failOnIncomplete="true"
+         failOnEmptyTestSuite="true"
          failOnPhpunitDeprecation="true"
+         failOnPhpunitNotice="true"
+         failOnPhpunitWarning="true"
          beStrictAboutOutputDuringTests="true"
-         executionOrder="random">
+         beStrictAboutTestsThatDoNotTestAnything="true"
+         beStrictAboutCoverageMetadata="true"
+         displayDetailsOnAllIssues="true">
+    <php>
+        <ini name="error_reporting" value="-1"/>
+        <ini name="zend.exception_ignore_args" value="0"/>
+    </php>
     <testsuites>
         <testsuite name="unit"><directory>tests</directory></testsuite>
     </testsuites>
-    <source><include><directory>src</directory></include></source>
+    <source ignoreIndirectDeprecations="false"><include><directory>src</directory></include></source>
 </phpunit>

@@ -4,6 +4,22 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-22
+
+PHP 8.6 is the minimum now (the image runs 8.6.1 on FrankenPHP 1.14.2), on slimfony/core 2.0 with the Symfony 8.2 components.
+
+### Changed
+- Requires PHP 8.6 and slimfony/core 2.0 (`^2.0`); the image is FrankenPHP 1.14.2 with PHP 8.6.1, and APCu 5.2.0 is built from its checked source.
+- The addresses of the other services (`API_URL`, `IDP_URL`, `PROMETHEUS_URL`, `NATS_MONITOR_URL`, `MERCURE_URL`) are parsed as URLs (RFC 3986) when a process starts: a value that is not a plain http or https URL stops it at boot with the name of the setting, and request addresses are built and encoded by the parser.
+- Uploads are inspected and unpacked in memory (`ZipArchive::openString()`): no temporary file is written for a ZIP.
+- A request that waits more than 5 seconds for a free PHP thread is answered at once instead of queueing (`max_wait_time`), and on shutdown the server gives the requests in flight 30 seconds.
+- Answers are compressed with zstd, Brotli or gzip, whichever the browser takes first; the HTTPS port also speaks HTTP/3 (UDP 8443 is published).
+- Every answer carries `Cross-Origin-Resource-Policy: same-origin` and a `Permissions-Policy` that turns off every device API; the page adds `Cross-Origin-Embedder-Policy: require-corp` and names its script and style sources in the CSP; the identity provider refuses bodies over 1 KB at the edge.
+- PHP: `zend.assertions=-1`, 128 MB per thread (was 256 MB), 32 MB of interned strings, OPcache and the JIT for the command line services too, APCu evicts idle entries instead of wiping a full cache, strict session settings, and the deprecated `assert.exception` is gone.
+- The image has a health check (`/healthz`), pins its composer version, and the PHP services in `compose.yaml` have a process limit; the Kubernetes manifests point at the image tag 2.0.0 and set `PHP_THREADS` and `PHP_WORKERS`.
+- Dependabot also watches the browser tests' npm packages.
+- Code: PHP 8.5 and 8.6 features where they make the code shorter or safer (pipes and partial application, `clamp()`, `array_first()`, `#[\NoDiscard]` on results that must be used, closures as parameter defaults), a `BatchStatus` enum, and the standards of the core: PHPStan with bleeding edge and the deprecation rules, PER-CS 3.0 with the PHP 8.5 migration rules, stricter PHPUnit settings and more architecture rules.
+
 ## [1.2.0] - 2026-12-17
 
 A security, hardening and speed release after a vulnerability review (see the README, *Known limits of the demo*). The new indexes exist on a fresh database only: an existing stack needs `docker compose down -v` once to get them, and the ports are now reachable from this machine only unless `BIND_ADDRESS` says otherwise.
@@ -158,7 +174,8 @@ First release: a complete service on slimfony/core 0.3.0, started with one `dock
 - **Metrics** of the API, the relay and every importer, scraped by Prometheus; Grafana panels for all of them.
 - **Quality:** PHPStan at max level, PER-CS, behavioural tests (also against a real PostgreSQL), an end-to-end script that starts the stack and checks it, CI on GitHub Actions.
 
-[Unreleased]: https://github.com/slimfony/demo/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/slimfony/demo/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/slimfony/demo/compare/v1.2.0...v2.0.0
 [1.2.0]: https://github.com/slimfony/demo/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/slimfony/demo/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/slimfony/demo/compare/v1.0.0...v1.1.0

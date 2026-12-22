@@ -18,6 +18,7 @@ final class LoadRunRepository
     /**
      * @return bool false when another run is still going: one at a time, so every visitor sees the same run
      */
+    #[\NoDiscard]
     public function create(Connection $connection, string $id, int $requests, LoadEndpoint $endpoint): bool
     {
         // Checking and inserting are two statements: a lock held until the end of the transaction makes concurrent creators take turns,
@@ -40,6 +41,7 @@ final class LoadRunRepository
     /**
      * @return array{id: string, requests: int, endpoint: string}|null the oldest waiting run, now claimed
      */
+    #[\NoDiscard]
     public function claim(Connection $connection): ?array
     {
         $row = $connection->fetchAssociative(

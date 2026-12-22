@@ -18,6 +18,7 @@ final class RunRepository
     /**
      * @return bool false when another run is still going: one at a time, so every visitor sees the same run
      */
+    #[\NoDiscard]
     public function create(Connection $connection, string $id, int $zips, float $faultRate, ImportMode $mode, int $accounts, LockOrder $lockOrder): bool
     {
         // Checking and inserting are two statements: a lock held until the end of the transaction makes concurrent creators take turns,
@@ -43,6 +44,7 @@ final class RunRepository
     /**
      * @return array{id: string, zips: int, fault_rate: float, mode: ImportMode, accounts: int, lock_order: LockOrder}|null the oldest waiting run, now claimed
      */
+    #[\NoDiscard]
     public function claim(Connection $connection): ?array
     {
         $row = $connection->fetchAssociative(

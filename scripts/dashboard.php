@@ -26,7 +26,7 @@ $series = static fn(int $id, string $title, array $targets, string $unit, int $x
     'options' => ['legend' => ['displayMode' => 'list', 'placement' => 'bottom'], 'tooltip' => ['mode' => 'multi', 'sort' => 'desc']],
 ];
 
-$p = static fn(string $q): string => \sprintf('histogram_quantile(%s, sum by (le) (rate(http_request_duration_seconds_bucket[10s]))) * 1000000', $q);
+$p = static fn(string $q): string => sprintf('histogram_quantile(%s, sum by (le) (rate(http_request_duration_seconds_bucket[10s]))) * 1000000', $q);
 
 $panels = [
     $stat(1, 'Requests / s', 'sum(rate(http_requests_total[10s]))', 'reqps', 0),

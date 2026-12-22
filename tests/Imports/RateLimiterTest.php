@@ -43,6 +43,6 @@ final class RateLimiterTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
 
         $limiter = new RateLimiter(new ArrayWindowCounter(), 0);
-        $limiter->retryAfter('a'); // not reached
+        (void) $limiter->retryAfter('a'); // not reached
     }
 }

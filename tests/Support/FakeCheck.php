@@ -7,11 +7,11 @@ namespace Demo\Tests\Support;
 use Slimfony\Core\Health\ReadinessCheck;
 
 /** Test double: a dependency that is either healthy or down. */
-final class FakeCheck implements ReadinessCheck
+final readonly class FakeCheck implements ReadinessCheck
 {
     public function __construct(
-        private readonly string $name,
-        private readonly bool $healthy,
+        private string $name,
+        private bool $healthy,
     ) {}
 
     #[\Override]

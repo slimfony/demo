@@ -4,6 +4,7 @@
 	admin off
 	auto_https disable_redirects
 	skip_install_trust
+	grace_period 10s
 
 	servers {
 		timeouts {
@@ -22,6 +23,7 @@
 
 	frankenphp {
 		num_threads 3
+		max_wait_time 5s
 		worker {
 			file /app/public/idp.php
 			num 2
@@ -35,6 +37,12 @@ idp:8443 {
 	header {
 		-Server
 		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Cross-Origin-Resource-Policy same-origin
+	}
+	# its requests carry no body worth the name: the limit is at the edge, the core's BodySizeLimitMiddleware is the second line
+	request_body {
+		max_size 1KB
 	}
 	root * /app/public
 	php_server {

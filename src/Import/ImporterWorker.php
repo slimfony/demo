@@ -72,7 +72,7 @@ final readonly class ImporterWorker
 
         try {
             // announced once the batch is ours: a repeated delivery of a finished batch must not flip its tile back to importing
-            $result = $this->importer->import($batchId, $this->worker, fn() => $this->publish('batch', ['id' => $batchId, 'state' => 'running', 'worker' => $this->worker]));
+            $result = $this->importer->import($batchId, $this->worker, fn() => $this->publish('batch', ['id' => $batchId, 'state' => BatchStatus::Running->value, 'worker' => $this->worker]));
         } catch (\Throwable $e) {
             $delivered = DeliveryCount::fromReplySubject($replyTo);
             if ($delivered < self::MAX_DELIVER) {
@@ -82,7 +82,7 @@ final readonly class ImporterWorker
             $this->importer->giveUp($batchId, $delivered, $e);
             $this->deadLettered->inc();
             $this->logger->error('A batch was given up after the last delivery', ['batch_id' => $batchId, 'worker' => $this->worker, 'attempt' => $delivered, 'exception' => $e]);
-            $this->publish('batch', ['id' => $batchId, 'state' => 'failed', 'worker' => $this->worker, 'ok' => 0, 'failed' => 0, 'rolled_back' => 0, 'ms' => 0]);
+            $this->publish('batch', ['id' => $batchId, 'state' => BatchStatus::Failed->value, 'worker' => $this->worker, 'ok' => 0, 'failed' => 0, 'rolled_back' => 0, 'ms' => 0]);
 
             return;
         }
@@ -92,7 +92,7 @@ final readonly class ImporterWorker
             return;
         }
 
-        $this->batches->inc([$result->mode, $result->source, $result->status]);
+        $this->batches->inc([$result->mode->value, $result->source->value, $result->status->value]);
         $this->statements->inc(['booked'], $result->statementsOk);
         $this->statements->inc(['rejected'], $result->statementsFailed);
         $this->statements->inc(['rolled_back'], $result->rolledBack);
@@ -102,11 +102,11 @@ final readonly class ImporterWorker
         }
         $this->duration->observe($result->seconds);
         $this->logger->info('Batch imported', [
-            'batch_id' => $batchId, 'worker' => $this->worker, 'mode' => $result->mode, 'status' => $result->status,
+            'batch_id' => $batchId, 'worker' => $this->worker, 'mode' => $result->mode->value, 'status' => $result->status->value,
             'booked' => $result->statementsOk, 'rejected' => $result->statementsFailed, 'rolled_back' => $result->rolledBack,
         ]);
         $this->publish('batch', [
-            'id' => $batchId, 'state' => $result->status, 'worker' => $this->worker, 'mode' => $result->mode, 'source' => $result->source,
+            'id' => $batchId, 'state' => $result->status->value, 'worker' => $this->worker, 'mode' => $result->mode->value, 'source' => $result->source->value,
             'ok' => $result->statementsOk, 'failed' => $result->statementsFailed, 'rolled_back' => $result->rolledBack, 'ms' => (int) round($result->seconds * 1000),
         ]);
     }

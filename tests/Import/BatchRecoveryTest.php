@@ -78,7 +78,7 @@ final class BatchRecoveryTest extends PostgresTestCase
         $this->connection->executeStatement('DROP TABLE account_stats CASCADE'); // the first write of a statement fails for a reason the importer cannot fix
 
         try {
-            $this->importer->import($id, 'w1');
+            (void) $this->importer->import($id, 'w1');
             self::fail('The failure should have reached the worker, so the message is not acknowledged.');
         } catch (DriverException) {
         }
@@ -93,7 +93,7 @@ final class BatchRecoveryTest extends PostgresTestCase
         $id = $this->queue($files);
 
         // an earlier run booked the first statement and then its worker died
-        $this->repository->claim($id, 'dead-worker');
+        self::assertNotNull($this->repository->claim($id, 'dead-worker'));
         $first = $this->parser->parse(array_values($files)[0], 'statement-01.xml');
         new Retry($this->connection)->transactional(fn(Connection $connection): int => $this->writer->write($connection, $first, $id));
         $this->connection->executeStatement("UPDATE batches SET started_at = now() - interval '2 minutes' WHERE id = ?", [$id]);
@@ -113,7 +113,7 @@ final class BatchRecoveryTest extends PostgresTestCase
         $importers = new ImportRepository($this->connection, 15 + ImportRepository::GRACE_SECONDS);
         $sweeper = new StaleBatchSweeper(new Retry($this->connection), 35);
         $id = $this->queue($this->generator->files(1, 3));
-        $importers->claim($id, 'killed');
+        self::assertNotNull($importers->claim($id, 'killed'));
 
         $this->connection->executeStatement("UPDATE batches SET started_at = now() - interval '20 seconds' WHERE id = ?", [$id]);
         self::assertSame(0, $sweeper->sweep(), 'a batch an importer may still be working on is left alone');
@@ -140,7 +140,7 @@ final class BatchRecoveryTest extends PostgresTestCase
     public function testABatchThatWasGivenUpAlsoDropsItsZip(): void
     {
         $id = $this->queue($this->generator->files(1, 3));
-        $this->repository->claim($id, 'w1');
+        self::assertNotNull($this->repository->claim($id, 'w1'));
 
         $this->repository->giveUp($id, 5, 'DeadlockException');
 

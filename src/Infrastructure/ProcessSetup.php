@@ -6,6 +6,7 @@ namespace Demo\Infrastructure;
 
 use Demo\Events\EventPublisher;
 use Demo\Events\NullEventPublisher;
+use Demo\Infrastructure\Http\ServiceUrl;
 use Demo\Infrastructure\Mercure\MercurePublisher;
 use Demo\Infrastructure\Mercure\TeeLogger;
 use Doctrine\DBAL\Connection;
@@ -21,8 +22,9 @@ use Slimfony\Core\Observability\MetricsRegistry;
 use Slimfony\Core\Observability\ProcessMetricsEndpoint;
 
 /**
- * What every command line process of the demo (relay, importer, generator) sets up the same way from its environment: the
- * database connection, the log that also reaches the page, the metrics and the port Prometheus reads them from.
+ * What every process of the demo (the api, relay, importer, generator) sets up the same way from its environment: the
+ * database connection, the addresses of the other services, the log that also reaches the page, the metrics and the port
+ * Prometheus reads them from.
  */
 final readonly class ProcessSetup
 {
@@ -44,12 +46,16 @@ final readonly class ProcessSetup
         );
     }
 
+    /** The base address of another service, from the setting of that name; a wrong value fails here, at start-up. */
+    public function url(string $setting): ServiceUrl
+    {
+        return new ServiceUrl($setting, $this->env->string($setting));
+    }
+
     /** Events and the log view go to the page through the Mercure hub of the web server (off when no hub is configured). */
     public function events(): EventPublisher
     {
-        $hub = $this->env->string('MERCURE_URL', '');
-
-        return '' === $hub ? new NullEventPublisher() : new MercurePublisher($hub, $this->env->string('MERCURE_KEY'));
+        return '' === $this->env->string('MERCURE_URL', '') ? new NullEventPublisher() : new MercurePublisher($this->url('MERCURE_URL'), $this->env->string('MERCURE_KEY'));
     }
 
     public function logger(string $service, RequestContext $context, EventPublisher $events): LoggerInterface

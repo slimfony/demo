@@ -18,6 +18,6 @@ final readonly class RotateController
     {
         $new = $this->keys->rotate();
 
-        return new JsonResponse(['kid' => $new->id, 'published' => array_map(static fn($key): string => $key->id, $this->keys->all())], headers: ['Cache-Control' => 'no-store']);
+        return new JsonResponse(['kid' => $new->id, 'published' => array_column($this->keys->all(), 'id')], headers: ['Cache-Control' => 'no-store']);
     }
 }

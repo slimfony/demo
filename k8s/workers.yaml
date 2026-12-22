@@ -18,7 +18,7 @@ spec:
       securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
       containers:
         - name: relay
-          image: slimfony-demo:1.1.1
+          image: slimfony-demo:2.0.0
           command: ["php", "-d", "apc.enable_cli=1", "bin/relay"]
           ports:
             - { name: metrics, containerPort: 9100 }
@@ -62,7 +62,7 @@ spec:
       securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
       containers:
         - name: importer
-          image: slimfony-demo:1.1.1
+          image: slimfony-demo:2.0.0
           command: ["php", "-d", "apc.enable_cli=1", "bin/importer"]
           ports:
             - { name: metrics, containerPort: 9100 }
@@ -142,7 +142,7 @@ spec:
       securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
       containers:
         - name: generator
-          image: slimfony-demo:1.1.1
+          image: slimfony-demo:2.0.0
           command: ["php", "bin/generator"]
           envFrom:
             - configMapRef: { name: demo-config }

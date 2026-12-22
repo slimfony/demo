@@ -100,8 +100,13 @@ final readonly class UploadController
     /** The key id from the header of the (already verified) bearer token, to record which key vouched for the upload. */
     private function keyId(Request $request): ?string
     {
-        $token = substr((string) $request->headers->get('Authorization'), 7);
-        $header = json_decode((string) base64_decode(strtr(explode('.', $token, 2)[0], '-_', '+/'), true), true);
+        $header = substr((string) $request->headers->get('Authorization'), 7)
+            |> explode('.', ?, 2)
+            |> array_first(...)
+            |> strtr(?, '-_', '+/')
+            |> base64_decode(?, true)
+            |> strval(...)
+            |> json_decode(?, true, 4);
         $kid = \is_array($header) ? ($header['kid'] ?? null) : null;
 
         return \is_string($kid) ? substr($kid, 0, 64) : null;

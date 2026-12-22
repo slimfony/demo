@@ -11,13 +11,14 @@ declare(strict_types=1);
 // What is left to you: remove what you do not need (the demo's import, the identity provider, the chaos switches), and change
 // the names in compose.yaml, the Dockerfile and the README.
 
-if (PHP_SAPI !== 'cli' || $argc !== 3) {
+$arguments = $_SERVER['argv'] ?? null;
+if (PHP_SAPI !== 'cli' || !is_array($arguments) || 3 !== count($arguments)) {
     fwrite(STDERR, "Usage: php scripts/rename.php \"Vendor\\Namespace\" vendor/package\n");
     exit(1);
 }
 
-[, $namespace, $package] = $argv;
-if (1 !== preg_match('/^[A-Z][A-Za-z0-9]*(\\\\[A-Z][A-Za-z0-9]*)*$/', $namespace) || 1 !== preg_match('#^[a-z0-9-]+/[a-z0-9-]+$#', $package)) {
+[, $namespace, $package] = $arguments;
+if (!is_string($namespace) || !is_string($package) || 1 !== preg_match('/^[A-Z][A-Za-z0-9]*(\\\\[A-Z][A-Za-z0-9]*)*$/', $namespace) || 1 !== preg_match('#^[a-z0-9-]+/[a-z0-9-]+$#', $package)) {
     fwrite(STDERR, "The namespace looks like Acme\\Orders, the package like acme/orders.\n");
     exit(1);
 }

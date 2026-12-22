@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Demo\Generator;
 
 use Demo\Imports\LoadRunRepository;
+use Demo\Infrastructure\Http\ServiceUrl;
 use Doctrine\DBAL\Connection;
 use Psr\Log\LoggerInterface;
 
@@ -17,22 +18,17 @@ final readonly class LoadRunner
     private const int CONCURRENCY = 6; // what a browser opens per host
     private const int PROGRESS_EVERY = 100;
 
-    /** @var \Closure(string, int, \Closure(float, bool): void): void */
-    private \Closure $send;
-
     /**
-     * @param (\Closure(string, int, \Closure(float, bool): void): void)|null $send url and number of requests in; calls the callback with the seconds
-     *                                                                              and the success of every request when it is done
+     * @param \Closure(string, int, \Closure(float, bool): void): void $send url and number of requests in; calls the callback with the seconds
+     *                                                                and the success of every request when it is done
      */
     public function __construct(
         private Connection $connection,
         private LoadRunRepository $runs,
-        private string $apiUrl,
+        private ServiceUrl $api,
         private ?LoggerInterface $logger = null,
-        ?\Closure $send = null,
-    ) {
-        $this->send = $send ?? self::sendWithCurl(...);
-    }
+        private \Closure $send = self::sendWithCurl(...),
+    ) {}
 
     /**
      * @return bool true when a run was served, false when none was waiting
@@ -48,7 +44,7 @@ final readonly class LoadRunner
         $latencies = [];
         $errors = 0;
         $begin = hrtime(true);
-        ($this->send)($this->apiUrl . $run['endpoint'], $run['requests'], function (float $seconds, bool $ok) use (&$latencies, &$errors, $run): void {
+        ($this->send)($this->api->to($run['endpoint']), $run['requests'], function (float $seconds, bool $ok) use (&$latencies, &$errors, $run): void {
             $latencies[] = $seconds * 1000;
             $errors += $ok ? 0 : 1;
             if (0 === \count($latencies) % self::PROGRESS_EVERY) {
@@ -68,7 +64,7 @@ final readonly class LoadRunner
     /**
      * @param \Closure(float, bool): void $record
      */
-    private static function sendWithCurl(string $url, int $total, \Closure $record): void
+    private static function sendWithCurl(string $url, int $total, \Closure $record): void // @phpstan-ignore method.unused (the default of $send)
     {
         $multi = curl_multi_init();
         $started = 0;

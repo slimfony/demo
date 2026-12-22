@@ -23,9 +23,9 @@ final readonly class SampleArchiveController
 
     public function __invoke(Request $request): Response
     {
-        $files = max(1, min(self::MAX_FILES, $request->query->getInt('files', 10)));
+        $files = clamp($request->query->getInt('files', 10), 1, self::MAX_FILES);
         $seed = $request->query->getInt('seed', random_int(1, 1_000_000_000));
-        $rate = max(0.0, min(1.0, (float) $request->query->getString('fault_rate', '0')));
+        $rate = clamp((float) $request->query->getString('fault_rate', '0'), 0.0, 1.0);
         $fault = $request->query->getString('fault');
         if ('' !== $fault && !\in_array($fault, StatementGenerator::FAULTS, true)) {
             $id = $request->attributes->get(Attributes::REQUEST_ID);

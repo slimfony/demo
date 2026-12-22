@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Demo\Infrastructure\Mercure;
 
 use Demo\Events\EventPublisher;
+use Demo\Infrastructure\Http\ServiceUrl;
 use Firebase\JWT\JWT;
 
 /**
@@ -21,7 +22,7 @@ final class MercurePublisher implements EventPublisher
     private ?\CurlHandle $handle = null;
 
     public function __construct(
-        private readonly string $hubUrl,
+        private readonly ServiceUrl $hub,
         #[\SensitiveParameter]
         private readonly string $key,
         private readonly string $topicPrefix = 'urn:demo:',
@@ -32,7 +33,13 @@ final class MercurePublisher implements EventPublisher
     {
         // one handle for the life of the process: curl keeps the connection to the hub open between events, so an event costs a
         // request, not a connection (an importer sends three per batch)
-        $this->handle ??= curl_init($this->hubUrl);
+        if (null === $this->handle) {
+            $handle = curl_init($this->hub->to());
+            if (false === $handle) {
+                return; // curl could not even make a handle: the event is dropped like any other failure
+            }
+            $this->handle = $handle;
+        }
         curl_setopt_array($this->handle, [
             \CURLOPT_POST => true,
             \CURLOPT_POSTFIELDS => http_build_query(['topic' => $this->topicPrefix . $topic, 'data' => json_encode($data + ['at' => (int) (microtime(true) * 1000)], \JSON_THROW_ON_ERROR)]),

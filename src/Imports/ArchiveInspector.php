@@ -14,6 +14,7 @@ final class ArchiveInspector
     /**
      * @throws RejectedUpload
      */
+    #[\NoDiscard]
     public function inspect(string $bytes, ArchiveLimits $limits): Archive
     {
         if ('' === $bytes) {
@@ -26,25 +27,14 @@ final class ArchiveInspector
             throw RejectedUpload::notZip();
         }
 
-        $path = tempnam(sys_get_temp_dir(), 'zip');
-        if (false === $path) {
-            throw new \RuntimeException('No temporary file available.');
-        }
-
-        try {
-            file_put_contents($path, $bytes);
-            $files = $this->check($path, $limits);
-        } finally {
-            unlink($path);
-        }
-
-        return new Archive($bytes, hash('sha256', $bytes), $files);
+        return new Archive($bytes, hash('sha256', $bytes), $this->check($bytes, $limits));
     }
 
-    private function check(string $path, ArchiveLimits $limits): int
+    /** Reads the ZIP's directory straight from memory: nothing is written to disk before the upload is accepted. */
+    private function check(string $bytes, ArchiveLimits $limits): int
     {
         $zip = new \ZipArchive();
-        if (true !== $zip->open($path, \ZipArchive::RDONLY)) {
+        if (true !== $zip->openString($bytes, \ZipArchive::RDONLY)) {
             throw RejectedUpload::notZip();
         }
 

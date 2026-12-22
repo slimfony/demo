@@ -11,9 +11,14 @@ final class HttpReadinessCheckTest extends TestCase
 {
     public function testA2xxAnswerIsHealthy(): void
     {
-        new HttpReadinessCheck('nats', 'http://nats/healthz', status: static fn(string $url, float $timeout): int => 200)->check();
+        $asked = [];
+        new HttpReadinessCheck('nats', 'http://nats/healthz', status: static function (string $url, float $timeout) use (&$asked): int {
+            $asked[] = [$url, $timeout];
 
-        $this->addToAssertionCount(1); // no exception is the assertion
+            return 204;
+        })->check(); // no exception: healthy
+
+        self::assertSame([['http://nats/healthz', 1.0]], $asked, 'asked once, with the default timeout');
     }
 
     public function testAnythingElseIsNotHealthy(): void

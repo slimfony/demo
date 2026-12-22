@@ -26,6 +26,8 @@ final readonly class Statement
 
     public function entriesCents(): int
     {
-        return array_sum(array_map(static fn(Entry $entry): int => $entry->signedCents(), $this->entries));
+        return $this->entries
+            |> array_map(static fn(Entry $entry): int => $entry->signedCents(), ?)
+            |> array_sum(...);
     }
 }

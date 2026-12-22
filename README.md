@@ -1,6 +1,6 @@
 # slimfony demo
 
-A complete service built on [slimfony/core](https://github.com/slimfony/core): PHP 8.4 on FrankenPHP in worker mode, with live numbers read from the running system.
+A complete service built on [slimfony/core](https://github.com/slimfony/core) 2.0: PHP 8.6 on FrankenPHP 1.14 in worker mode, with live numbers read from the running system.
 
 ```bash
 docker compose up -d --build --wait
@@ -24,7 +24,7 @@ $env:BUILDX_BAKE_ENTITLEMENTS_FS = "0"
 docker compose up -d --build --wait
 ```
 
-The page's *Runtime* table shows which version of the demo runs. A plain build shows the latest release from the changelog (for example `1.0.0`), with `+dev` when the changelog lists changes that are not released yet; to show something else, pass it: `APP_VERSION=my-build docker compose up -d --build --wait`.
+The image runs PHP 8.6.1 on FrankenPHP 1.14.2 (Caddy 2.11), with OPcache, the tracing JIT and APCu 5.2.0; slimfony/core 2.0 brings the Symfony 8.2 components and Doctrine DBAL 4.6. The page's *Runtime* table reads all of this from the running server (PHP and FrankenPHP version, worker mode, OPcache, JIT, core version), nothing is hard-coded, and shows which version of the demo runs. A plain build shows the latest release from the changelog (for example `1.0.0`), with `+dev` when the changelog lists changes that are not released yet; to show something else, pass it: `APP_VERSION=my-build docker compose up -d --build --wait`.
 
 | What | Where |
 | --- | --- |
@@ -74,7 +74,7 @@ The statements come from a generator that makes valid files and, on request, fil
 
 | Service | Role |
 | --- | --- |
-| `web` | FrankenPHP with 18 PHP threads (`PHP_THREADS`), 16 of them running the worker script (`PHP_WORKERS`); serves the API and the static page |
+| `web` | FrankenPHP with 18 PHP threads (`PHP_THREADS`), 16 of them running the worker script (`PHP_WORKERS`); serves the API and the static page over HTTP/1.1, HTTP/2 and, on the HTTPS port, HTTP/3 |
 | `postgres` + `pgbouncer` | database, reached through a transaction pooler |
 | `idp` | small identity provider: publishes its keys (JWKS) over HTTPS and hands out demo tokens |
 | `relay` | command line process that publishes the outbox rows to NATS JetStream (several can run side by side), announces batches that were forgotten again (the sweeper) and deletes finished batches and runs after `RETENTION_HOURS` (default 24, 0 keeps them; a batch drops its ZIP when it is finished) |
@@ -84,7 +84,12 @@ The statements come from a generator that makes valid files and, on request, fil
 | `prometheus` + `grafana` | metrics, scraped every 2 seconds, with a provisioned dashboard |
 | `init` | generates random secrets into a volume once; nothing secret is in the repository |
 
-Hardening, service by service: every service has `no-new-privileges`. `web`, `idp`, `relay`, `generator` and `importer` run as a non-root user with a read-only file system and all capabilities dropped. `nats`, `prometheus` and `grafana` have their capabilities dropped but a writable file system (they write to their volumes). `postgres`, `pgbouncer` and `init` are not hardened beyond `no-new-privileges` (PostgreSQL's entry point needs some capabilities to prepare its data directory, and the others were not tried without). The secrets volume is readable by every service that mounts it, including Prometheus and Grafana. PHP and Caddy use production settings: no timestamp validation, JIT, no error output, request and header limits.
+Hardening, exactly what is done and what is not:
+
+- **Containers.** Every service has `no-new-privileges`. `web`, `idp`, `relay`, `generator` and `importer` run as a non-root user (uid 10001) with a read-only file system, all capabilities dropped and a process limit (`pids_limit`); the FrankenPHP binary has no file capabilities either (it listens on 8080 and 8443). `nats`, `prometheus` and `grafana` have their capabilities dropped but a writable file system (they write to their volumes). `postgres`, `pgbouncer` and `init` are not hardened beyond `no-new-privileges` (PostgreSQL's entry point needs some capabilities to prepare its data directory, and the others were not tried without). The secrets volume is readable by every service that mounts it, including Prometheus and Grafana. In Kubernetes the pods add `seccompProfile: RuntimeDefault`, `runAsNonRoot` and no service account token.
+- **PHP** ([docker/php/prod.ini](docker/php/prod.ini)). No error output and no `X-Powered-By`; traces and error messages without argument values; `assert()` compiled away; 128 MB per PHP thread; strict session settings, although nothing starts a session; OPcache without timestamp checks and with the tracing JIT, for the command line services too.
+- **Caddy** ([docker/Caddyfile](docker/Caddyfile)). No admin API, no `Server` header; time limits for reading the headers and the body, for writing and for idle connections; at most 16 KB of headers; 1 MB for an upload and 64 KB for any other API request, enforced before PHP sees the body; a request that waits more than 5 s for a free PHP thread is answered at once (`max_wait_time`). Every answer carries `nosniff`, `Referrer-Policy: no-referrer`, a `Permissions-Policy` that turns off every device API, `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy: same-origin`; the page adds a Content-Security-Policy that allows nothing but its own files and `Cross-Origin-Embedder-Policy: require-corp`; the API answers get the core's own headers (`no-store`, a CSP that allows nothing). HTTPS adds HSTS.
+- **Application.** Every request needs a verified token unless the route is marked public; uploads are inspected before they are stored (size, number of files, names, compression ratio) and unpacked again under the same limits, in memory; CAMT files are refused with a document type declaration, checked against the XSD and read without network access; every address of another service is parsed (RFC 3986) at start-up and refused if it is not a plain http or https URL; SQL takes bound parameters only.
 
 ## API
 
@@ -117,7 +122,7 @@ Every route needs a verified token unless it is marked public (deny by default);
 
 ## Performance
 
-Measured with k6 on one laptop-class machine (i5-14400, everything in Docker), so read the ratios rather than the absolute numbers. Method, raw results and the machine are in [benchmarks/](benchmarks/README.md).
+Measured with k6 on one laptop-class machine (i5-14400, everything in Docker), so read the ratios rather than the absolute numbers. These runs were made with demo 1.x on PHP 8.4 and FrankenPHP 1.13; they have not been repeated on 2.0 yet. Method, raw results and the machine are in [benchmarks/](benchmarks/README.md).
 
 | What | Result |
 | --- | --- |
@@ -143,9 +148,11 @@ On GitHub, **Use this template** creates a repository with this content and none
 > **A smaller starting point is planned:** `slimfony/starter-template`, a template repository without the demo's import, identity provider, chaos switches and page, with only the structure every service needs (the composition root, the compiled container, health checks and metrics, the Dockerfile, the compose file, the CI and the architecture test). Until it exists, start from this repository as described above.
 ## Development
 
+Requirements: PHP 8.6 with the extensions `apcu`, `curl`, `dom`, `mbstring`, `pdo_pgsql`, `sodium` and `zip` (Composer checks them), and Docker for the stack. The tests that need PostgreSQL run when `TEST_DATABASE_URL` is set (`pdo-pgsql://user:password@host:5432/database`; the CI sets it), the APCu tests with `apc.enable_cli=1`.
+
 ```bash
 composer install
-composer ci          # tests, PHPStan (max), code style
+composer ci          # composer validate, tests, PHPStan (max, bleeding edge, strict, deprecations), code style (PER-CS 3.0, PHP 8.5 migration, risky rules)
 bash scripts/e2e.sh  # starts the stack and checks it (including the chaos scenario)
 bash scripts/chaos.sh  # on a running stack: kill importers, cut connections, lose a message; nothing may be lost
 
@@ -155,7 +162,7 @@ npx playwright test    # the page in a real browser, against the running stack
 
 ## Status
 
-Version 1.2.0 (see [CHANGELOG.md](CHANGELOG.md)), on slimfony/core 1.0. The stack, the API, authentication with key rotation, both upload paths, the outbox relay with its sweeper, the importers (`partial` and `strict` mode, ordered locking), the chaos switches, the page with the live import view, the benchmarks, the Kubernetes manifests and the template script work, and are exercised by the tests, by `scripts/e2e.sh` and by a browser test in CI.
+Version 2.0.0 (see [CHANGELOG.md](CHANGELOG.md)), on slimfony/core 2.0 and PHP 8.6. The stack, the API, authentication with key rotation, both upload paths, the outbox relay with its sweeper, the importers (`partial` and `strict` mode, ordered locking), the chaos switches, the page with the live import view, the benchmarks, the Kubernetes manifests and the template script work, and are exercised by the tests, by `scripts/e2e.sh` and by a browser test in CI.
 
 The numbers on the page and in the benchmarks come from one laptop-class machine running everything in Docker. They show how the pieces behave and how a change moves them; they are not a capacity figure for a cluster.
 

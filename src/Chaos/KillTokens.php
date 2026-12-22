@@ -19,6 +19,7 @@ final readonly class KillTokens
     public function __construct(private Connection $connection) {}
 
     /** False when too many tokens wait already (nothing was added). The count and the insert are one statement. */
+    #[\NoDiscard]
     public function add(): bool
     {
         return 1 === $this->connection->executeStatement(
@@ -29,6 +30,7 @@ final readonly class KillTokens
     }
 
     /** True when this caller got a token, and so is the one that has to die. */
+    #[\NoDiscard]
     public function take(): bool
     {
         return false !== $this->connection->fetchOne(

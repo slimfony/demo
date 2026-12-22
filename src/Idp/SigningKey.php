@@ -19,6 +19,6 @@ final readonly class SigningKey
         $pair = sodium_crypto_sign_keypair();
         $public = sodium_crypto_sign_publickey($pair);
 
-        return new self(substr(hash('sha256', $public), 0, 16), sodium_crypto_sign_secretkey($pair), $public);
+        return new self($public |> hash('sha256', ?) |> substr(?, 0, 16), sodium_crypto_sign_secretkey($pair), $public);
     }
 }

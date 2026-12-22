@@ -21,16 +21,10 @@ final readonly class ApcuKeyStore implements KeySet
     private const string KEY = 'demo.idp.keys';
     private const string LOCK = 'demo.idp.rotating';
 
-    /** @var \Closure(): int */
-    private \Closure $now;
-
     /**
-     * @param (\Closure(): int)|null $now defaults to time()
+     * @param \Closure(): int $now seconds since the epoch
      */
-    public function __construct(?\Closure $now = null)
-    {
-        $this->now = $now ?? time(...);
-    }
+    public function __construct(private \Closure $now = time(...)) {}
 
     #[\Override]
     public function current(): SigningKey

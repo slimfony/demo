@@ -12,21 +12,17 @@ final readonly class TokenIssuer
     public const int LIFETIME_SECONDS = 300;
     private const string SCOPE = 'import:write import:read chaos:write';
 
-    /** @var \Closure(): int */
-    private \Closure $now;
-
     /**
-     * @param (\Closure(): int)|null $now defaults to time()
+     * @param \Closure(): int $now seconds since the epoch
      */
     public function __construct(
         private KeySet $keys,
         private string $issuer,
         private string $audience,
-        ?\Closure $now = null,
-    ) {
-        $this->now = $now ?? time(...);
-    }
+        private \Closure $now = time(...),
+    ) {}
 
+    #[\NoDiscard]
     public function issue(TokenKind $kind): string
     {
         $now = ($this->now)();
@@ -62,7 +58,7 @@ final readonly class TokenIssuer
             'use' => 'sig',
             'alg' => 'EdDSA',
             'kid' => $key->id,
-            'x' => rtrim(strtr(base64_encode($key->publicKey), '+/', '-_'), '='),
+            'x' => $key->publicKey |> base64_encode(...) |> strtr(?, '+/', '-_') |> rtrim(?, '='), // base64url without padding (RFC 7515)
         ], $this->keys->all())];
     }
 }

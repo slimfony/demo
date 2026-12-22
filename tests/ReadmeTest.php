@@ -12,7 +12,7 @@ final class ReadmeTest extends TestCase
     {
         $readme = (string) file_get_contents(__DIR__ . '/../README.md');
         preg_match('/^\*\*Contents\*\*\n\n((?:- \[.*\n)+)/m', $readme, $list);
-        self::assertNotEmpty($list, 'the README has no contents list');
+        self::assertArrayHasKey(1, $list, 'the README has no contents list');
         preg_match_all('/^- \[(.+?)\]\(#(.+?)\)$/m', $list[1], $items, \PREG_SET_ORDER);
 
         preg_match_all('/^## (.+)$/m', $readme, $headings);

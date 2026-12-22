@@ -124,6 +124,7 @@ services:
       retries: 20
       start_period: 5s
     mem_limit: 256m
+    pids_limit: 64
 
   # Publishes the outbox rows to NATS JetStream. Same image as the api, a command line process instead of a web server.
   relay:
@@ -161,6 +162,7 @@ services:
     cap_drop:
       - ALL
     mem_limit: 128m
+    pids_limit: 64
 
   # Uploads the ZIPs of the page's import runs (the page asks for a run, this process serves it), so a reload of the page does not stop a run.
   generator:
@@ -197,6 +199,7 @@ services:
     cap_drop:
       - ALL
     mem_limit: 128m
+    pids_limit: 64
 
   # Imports the uploaded batches. Any number can run side by side (`docker compose up --scale importer=8`): they share the work through NATS.
   importer:
@@ -237,6 +240,7 @@ services:
     cap_drop:
       - ALL
     mem_limit: 192m
+    pids_limit: 64
 
   web:
     <<: *service
@@ -258,6 +262,7 @@ services:
     ports: # only this machine by default: the demo's public routes (free tokens, chaos, load runs) are not for the internet (README)
       - "${BIND_ADDRESS:-127.0.0.1}:8080:8080"
       - "${BIND_ADDRESS:-127.0.0.1}:8443:8443"
+      - "${BIND_ADDRESS:-127.0.0.1}:8443:8443/udp" # HTTP/3
     environment:
       LOG_LEVEL: info
       PHP_WORKERS: "${BENCH_PHP_WORKERS:-16}"
@@ -298,6 +303,7 @@ services:
       retries: 20
       start_period: 10s
     mem_limit: 640m
+    pids_limit: 256 # the server's threads (18 PHP threads and Go's own) with room to spare; a fork bomb stops here
 
   prometheus:
     <<: *service

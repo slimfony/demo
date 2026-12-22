@@ -9,7 +9,14 @@ updates:
     schedule:
       interval: weekly
     versioning-strategy: increase
+  # the base images of the Dockerfile (FrankenPHP with PHP, composer)
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
+  # the browser tests (Playwright); the page itself has no dependencies
+  - package-ecosystem: npm
+    directory: /e2e
+    schedule:
+      interval: weekly
+    versioning-strategy: increase

@@ -11,6 +11,7 @@ use Demo\Imports\ImportMode;
 use Demo\Imports\ImportSource;
 use Demo\Imports\LockOrder;
 use Demo\Imports\RunRepository;
+use Demo\Infrastructure\Http\ServiceUrl;
 use Demo\Infrastructure\Idp\HttpTokenSource;
 use Demo\Tests\Support\PostgresTestCase;
 
@@ -44,8 +45,8 @@ final class RunGeneratorTest extends PostgresTestCase
             $this->connection,
             $this->runs,
             new StatementGenerator(),
-            new HttpTokenSource('https://idp.test', static fn(string $url): string => '{"token":"t"}'),
-            'http://api.test',
+            new HttpTokenSource(new ServiceUrl('IDP_URL', 'https://idp.test'), static fn(string $url): string => '{"token":"t"}'),
+            new ServiceUrl('API_URL', 'http://api.test'),
             post: static function (string $url, string $body, array $headers) use (&$seen, &$n, $status): array {
                 $seen[] = [$url, $headers];
                 $code = $status($n);
@@ -131,8 +132,8 @@ final class RunGeneratorTest extends PostgresTestCase
                 $this->connection,
                 $this->runs,
                 new StatementGenerator(),
-                new HttpTokenSource('https://idp.test', static fn(string $url): string => '{"token":"t"}'),
-                'http://api.test',
+                new HttpTokenSource(new ServiceUrl('IDP_URL', 'https://idp.test'), static fn(string $url): string => '{"token":"t"}'),
+                new ServiceUrl('API_URL', 'http://api.test'),
                 post: static function (string $url, string $body) use (&$ids): array {
                     foreach (new ArchiveReader()->read($body, ImportSource::Jwt->limits()) as $xml) {
                         $ids[] = 1 === preg_match('~<Stmt><Id>([^<]+)</Id>~', $xml, $match) ? $match[1] : '?';

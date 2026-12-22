@@ -27,6 +27,7 @@ final readonly class ImportRepository
      *
      * @return array{mode: string, source: string, lock_order: string, bytes: string}|null
      */
+    #[\NoDiscard]
     public function claim(string $batchId, string $worker): ?array
     {
         $row = $this->connection->fetchAssociative(
@@ -62,7 +63,7 @@ final readonly class ImportRepository
             "INSERT INTO import_errors (batch_id, file, reason, detail) VALUES (?, '*', ?, ?)",
             [$batchId, StatementRejected::GAVE_UP, mb_substr(\sprintf('The importer gave up after %d attempts (%s).', $attempts, $cause), 0, 500)],
         );
-        $this->finish($batchId, 'failed', 0);
+        $this->finish($batchId, BatchStatus::Failed, 0);
     }
 
     /**
@@ -72,21 +73,16 @@ final readonly class ImportRepository
      */
     public function bookedStatements(string $batchId): array
     {
-        $ids = [];
-        foreach ($this->connection->fetchFirstColumn('SELECT statement_id FROM statements WHERE batch_id = ?', [$batchId]) as $id) {
-            if (\is_string($id)) {
-                $ids[$id] = true;
-            }
-        }
-
-        return $ids;
+        return $this->connection->fetchFirstColumn('SELECT statement_id FROM statements WHERE batch_id = ?', [$batchId])
+            |> array_filter(?, \is_string(...))
+            |> array_fill_keys(?, true);
     }
 
     /**
      * Closes the batch and drops its ZIP (a finished batch is never read again; a repeated delivery of it is only acknowledged).
      * What was booked is counted from the database, which is the truth even when the batch was run more than once.
      */
-    public function finish(string $batchId, string $status, int $statementsFailed): void
+    public function finish(string $batchId, BatchStatus $status, int $statementsFailed): void
     {
         $this->connection->executeStatement(
             'UPDATE batches SET status = ?, statements_failed = ?, finished_at = now(), payload = NULL,
@@ -94,7 +90,7 @@ final readonly class ImportRepository
                 statements_rolled_back = (SELECT count(*) FROM import_errors WHERE batch_id = batches.id AND reason = \'rolled_back\'),
                 entries_booked = (SELECT count(*) FROM entries WHERE statement_pk IN (SELECT id FROM statements WHERE batch_id = batches.id))
              WHERE id = ?',
-            [$status, $statementsFailed, $batchId],
+            [$status->value, $statementsFailed, $batchId],
         );
     }
 

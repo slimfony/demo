@@ -14,22 +14,19 @@ final readonly class SharedCache
     private const int KEEP_SECONDS = 60; // how long an expired value stays around to be served while the next one is computed
     private const int LOCK_SECONDS = 5; // a computation that dies leaves its lock for this long at most
 
-    /** @var \Closure(): float */
-    private \Closure $now;
-
     /**
-     * @param (\Closure(): float)|null $now seconds since the epoch; defaults to microtime(true)
+     * @param \Closure(): float $now seconds since the epoch
      */
-    public function __construct(?\Closure $now = null)
-    {
-        $this->now = $now ?? static fn(): float => microtime(true);
-    }
+    public function __construct(private \Closure $now = static function (): float {
+        return microtime(true);
+    }) {}
 
     /**
      * @param \Closure(): array<string, mixed> $compute
      *
      * @return array<string, mixed>
      */
+    #[\NoDiscard]
     public function remember(string $key, int $seconds, \Closure $compute): array
     {
         $now = ($this->now)();

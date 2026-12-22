@@ -8,7 +8,7 @@ use Demo\Imports\ArchiveLimits;
 use Demo\Imports\RejectedUpload;
 
 /**
- * Unpacks a ZIP in memory under the same limits the upload was checked against, and counts the bytes it really reads.
+ * Unpacks a ZIP in memory (no temporary file) under the same limits the upload was checked against, and counts the bytes it really reads.
  * The sizes in a ZIP's headers can lie; what counts is how much comes out of the decompressor.
  */
 final class ArchiveReader
@@ -20,29 +20,11 @@ final class ArchiveReader
      *
      * @throws RejectedUpload
      */
+    #[\NoDiscard]
     public function read(string $bytes, ArchiveLimits $limits): array
     {
-        $path = tempnam(sys_get_temp_dir(), 'import');
-        if (false === $path) {
-            throw new \RuntimeException('No temporary file available.');
-        }
-
-        try {
-            file_put_contents($path, $bytes);
-
-            return $this->extract($path, $limits);
-        } finally {
-            unlink($path);
-        }
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private function extract(string $path, ArchiveLimits $limits): array
-    {
         $zip = new \ZipArchive();
-        if (true !== $zip->open($path, \ZipArchive::RDONLY)) {
+        if (true !== $zip->openString($bytes, \ZipArchive::RDONLY)) {
             throw RejectedUpload::notZip();
         }
 

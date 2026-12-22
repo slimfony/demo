@@ -7,6 +7,9 @@
 	auto_https disable_redirects
 	# the container is non-root and has no trust store tools: do not try to install the local CA into one
 	skip_install_trust
+	# on shutdown (a deploy, SIGTERM) the requests in flight get 30 s to finish, then the connections are closed (the live
+	# event streams too; the browser reconnects to the next server); Kubernetes gives the pod 45 s
+	grace_period 30s
 
 	servers {
 		timeouts {
@@ -28,7 +31,10 @@
 
 	frankenphp {
 		# PHP threads and how many of them run the worker script; a worker that waits for the database is idle, so there can be more of them than cores
+		# (the benchmarks measured 16 workers as the best on the reference machine: benchmarks/README.md)
 		num_threads {$PHP_THREADS:18}
+		# overloaded: a request that waits longer than this for a free PHP thread is answered at once instead of queueing until the client gives up
+		max_wait_time 5s
 		worker {
 			file /app/public/index.php
 			num {$PHP_WORKERS:16}
@@ -42,13 +48,16 @@
 		-Server
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
-		Permissions-Policy "geolocation=(), microphone=(), camera=(), payment=(), usb=()"
+		Permissions-Policy "accelerometer=(), browsing-topics=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), midi=(), payment=(), publickey-credentials-get=(), serial=(), usb=(), xr-spatial-tracking=()"
 		Cross-Origin-Opener-Policy same-origin
+		# nothing of this server may be embedded or read by another site (the page, the API answers, the event stream)
+		Cross-Origin-Resource-Policy same-origin
 	}
 }
 
 (app) {
-	encode zstd gzip
+	# zstd for the browsers that have it, Brotli for the others (Safari), gzip as the last resort; JSON, JavaScript, CSS, SVG and HTML are compressed
+	encode zstd br gzip
 	import hardening
 	log
 
@@ -74,10 +83,14 @@
 	# everything else is the static page
 	handle {
 		root * /app/ui
-		header Content-Security-Policy "default-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		# with the opener policy above: the page is cross-origin isolated (it loads nothing from elsewhere)
+		header Cross-Origin-Embedder-Policy require-corp
+		# the page itself is checked every time (it names the modules); the assets are not fingerprinted, so they are
+		# kept for five minutes only and then revalidated by their ETag
 		header Cache-Control "no-cache"
 		@assets path /css/* /js/* /vendor/* /fonts/*
-		header @assets Cache-Control "public, max-age=300"
+		header @assets Cache-Control "public, max-age=300, must-revalidate"
 		file_server
 	}
 }
@@ -92,6 +105,8 @@
 			anonymous
 			transport local
 			protocol_version_compatibility 8 # the key is a shared secret; the newer mode wants a JWKS issuer
+			# A subscription lives up to the hub's write_timeout (600 s by default), then the browser reconnects on its own.
+			# The server's own write timeout (60 s above) does not cut it: the hub sets the write deadline of every event itself.
 		}
 	}
 	import app
@@ -100,6 +115,7 @@
 # HTTPS with a locally trusted certificate (use a real domain and Caddy gets a public certificate on its own)
 localhost:8443 {
 	tls internal
+	# a real domain would add includeSubDomains and preload; HTTP/3 is offered on the same port (UDP, published by compose.yaml)
 	header Strict-Transport-Security "max-age=31536000"
 	# the same hub, seen through HTTPS
 	handle /.well-known/mercure {

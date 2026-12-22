@@ -15,7 +15,7 @@ use Psr\Log\LogLevel;
  */
 final class TeeLogger extends AbstractLogger
 {
-    private const array SHOWN = ['batch_id', 'worker', 'mode', 'status', 'booked', 'rejected', 'rolled_back', 'count', 'attempt', 'reason'];
+    private const array SHOWN = ['batch_id' => true, 'worker' => true, 'mode' => true, 'status' => true, 'booked' => true, 'rejected' => true, 'rolled_back' => true, 'count' => true, 'attempt' => true, 'reason' => true];
     private const array LEVELS = [LogLevel::INFO, LogLevel::NOTICE, LogLevel::WARNING, LogLevel::ERROR, LogLevel::CRITICAL, LogLevel::ALERT, LogLevel::EMERGENCY];
 
     public function __construct(
@@ -32,12 +32,7 @@ final class TeeLogger extends AbstractLogger
         if (!\is_string($level) || !\in_array($level, self::LEVELS, true)) {
             return;
         }
-        $shown = [];
-        foreach (self::SHOWN as $key) {
-            if (isset($context[$key]) && \is_scalar($context[$key])) {
-                $shown[$key] = $context[$key];
-            }
-        }
+        $shown = array_filter(array_intersect_key($context, self::SHOWN), is_scalar(...));
         $this->events->publish('log', ['level' => $level, 'service' => $this->service, 'message' => (string) $message] + $shown);
     }
 }

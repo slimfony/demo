@@ -26,7 +26,7 @@ final class KillSwitchTest extends PostgresTestCase
         $chaos->strike();
         self::assertSame(0, $deaths->count, 'nobody asked: nobody dies');
 
-        $tokens->add();
+        self::assertTrue($tokens->add());
         try {
             $chaos->strike();
             self::fail('The importer should have been killed.');
@@ -42,7 +42,7 @@ final class KillSwitchTest extends PostgresTestCase
     public function testTwoImportersLookingAtTheSameTimeDoNotBothTakeTheToken(): void
     {
         $tokens = new KillTokens($this->connection);
-        $tokens->add();
+        self::assertTrue($tokens->add());
 
         self::assertTrue($tokens->take());
         self::assertFalse(new KillTokens($this->newConnection())->take());

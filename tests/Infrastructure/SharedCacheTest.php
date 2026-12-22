@@ -77,7 +77,7 @@ final class SharedCacheTest extends TestCase
         $this->clock += 5;
 
         try {
-            $this->cache->remember(self::KEY, 1, static fn(): array => throw new \RuntimeException('the database is away'));
+            (void) $this->cache->remember(self::KEY, 1, static fn(): array => throw new \RuntimeException('the database is away'));
             self::fail('The failure should reach the caller.');
         } catch (\RuntimeException) {
         }

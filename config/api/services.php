@@ -28,7 +28,6 @@ use Demo\Imports\RunRepository;
 use Demo\Imports\UuidGenerator;
 use Demo\Infrastructure\Http\HttpReadinessCheck;
 use Demo\Infrastructure\Idp\HttpTokenSource;
-use Demo\Infrastructure\Prometheus\HttpPrometheusQuery;
 use Demo\Infrastructure\Prometheus\PrometheusQuery;
 use Demo\Infrastructure\SharedCache;
 use Doctrine\DBAL\Connection;
@@ -52,7 +51,7 @@ use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Reference;
 
 return static function (ContainerBuilder $c): void {
-    // Built at boot from the environment (they carry secrets or addresses), so the compiled cache holds none of them.
+    // Built at boot from the environment (they carry secrets or addresses, checked at boot), so the compiled cache holds none of them.
     $c->register(LoggerInterface::class)->setSynthetic(true)->setPublic(true);
     $c->register(RequestContext::class)->setSynthetic(true)->setPublic(true);
     $c->register(MetricsRegistry::class)->setSynthetic(true)->setPublic(true);
@@ -61,6 +60,10 @@ return static function (ContainerBuilder $c): void {
     $c->register(Retry::class)->setSynthetic(true)->setPublic(true);
     $c->register(MetricsController::class)->setSynthetic(true)->setPublic(true);
     $c->register(ChaosSwitch::class)->setSynthetic(true)->setPublic(true);
+    $c->register(PrometheusQuery::class)->setSynthetic(true)->setPublic(true);
+    $c->register(HttpTokenSource::class)->setSynthetic(true)->setPublic(true);
+    $c->register('demo.check.nats', HttpReadinessCheck::class)->setSynthetic(true)->setPublic(true);
+    $c->register('demo.check.prometheus', HttpReadinessCheck::class)->setSynthetic(true)->setPublic(true);
     // one budget per kind of route, so a flood of one kind does not use up another; the limits come from the environment
     foreach (['sandbox', 'upload', 'token', 'rotate'] as $kind) {
         $c->register('demo.limit.' . $kind, RateLimiter::class)->setSynthetic(true)->setPublic(true);
@@ -91,9 +94,6 @@ return static function (ContainerBuilder $c): void {
     $c->register(ReadinessController::class)->setArguments([[new Reference(DatabaseReadinessCheck::class)], new Reference(LoggerInterface::class)]);
 
     // Status of everything the page shows.
-    $c->register('demo.check.nats', HttpReadinessCheck::class)->setArguments(['nats', '%env(NATS_MONITOR_URL)%/healthz']);
-    $c->register('demo.check.prometheus', HttpReadinessCheck::class)->setArguments(['prometheus', '%env(PROMETHEUS_URL)%/-/ready']);
-    $c->register(PrometheusQuery::class, HttpPrometheusQuery::class)->setArguments(['%env(PROMETHEUS_URL)%']);
     $c->register(SharedCache::class);
     $c->register(StatusController::class)->setArguments([[
         new Reference(DatabaseReadinessCheck::class),
@@ -116,7 +116,6 @@ return static function (ContainerBuilder $c): void {
         ->setArgument('$sandboxLimit', new Reference('demo.limit.sandbox'))
         ->setArgument('$uploadLimit', new Reference('demo.limit.upload'));
     $c->register(BatchController::class)->setAutowired(true);
-    $c->register(HttpTokenSource::class)->setArguments(['%env(IDP_URL)%']);
     $c->register(DemoTokenController::class)->setAutowired(true)->setArgument('$limit', new Reference('demo.limit.token'));
     $c->register(DemoRotateController::class)->setAutowired(true)->setArgument('$limit', new Reference('demo.limit.rotate'));
     $c->register(KillTokens::class)->setAutowired(true);

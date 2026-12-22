@@ -19,14 +19,13 @@ final class CamtTest extends TestCase
         return new CamtParser(__DIR__ . '/../../schema/camt.053.001.02.xsd');
     }
 
-    private function accept(string $xml): void
+    /** Parses and checks the statement; returns its id (a rejection is an exception). */
+    private function accept(string $xml): string
     {
-        $this->parserAndRules($xml);
-    }
+        $statement = $this->parser()->parse($xml, 'test.xml');
+        new StatementRules()->check($statement);
 
-    private function parserAndRules(string $xml): void
-    {
-        new StatementRules()->check($this->parser()->parse($xml, 'test.xml'));
+        return $statement->id;
     }
 
     public function testMoneyIsWholeCentsBothWays(): void
@@ -47,10 +46,9 @@ final class CamtTest extends TestCase
 
     public function testEveryGeneratedGoodStatementPassesTheSchemaAndTheRules(): void
     {
-        foreach (new StatementGenerator()->files(7, 30) as $xml) {
-            $this->accept($xml);
-        }
-        $this->addToAssertionCount(1);
+        $ids = array_map($this->accept(...), array_values(new StatementGenerator()->files(7, 30)));
+
+        self::assertCount(30, array_unique($ids), 'thirty statements, each accepted, each with its own id');
     }
 
     /**
@@ -82,7 +80,7 @@ final class CamtTest extends TestCase
         $xml = str_replace('<Ntry>', "\n<Ntry><Unexpected/>", array_values(new StatementGenerator()->files(1, 1))[0]);
 
         try {
-            $this->parser()->parse($xml, 'test.xml');
+            (void) $this->parser()->parse($xml, 'test.xml');
             self::fail('The file should have been rejected.');
         } catch (StatementRejected $e) {
             self::assertStringContainsString('Line 2', $e->getMessage());
@@ -94,7 +92,7 @@ final class CamtTest extends TestCase
         $evil = '<?xml version="1.0"?><!DOCTYPE d [<!ENTITY x SYSTEM "file:///etc/passwd">]><Document>&x;</Document>';
 
         try {
-            $this->parser()->parse($evil, 'evil.xml');
+            (void) $this->parser()->parse($evil, 'evil.xml');
             self::fail('The file should have been refused.');
         } catch (StatementRejected $e) {
             self::assertSame(StatementRejected::UNSAFE_DOCUMENT, $e->reason);
@@ -104,7 +102,7 @@ final class CamtTest extends TestCase
     public function testAHugeFileIsRefusedUnread(): void
     {
         try {
-            $this->parser()->parse(str_repeat(' ', 300_000), 'big.xml');
+            (void) $this->parser()->parse(str_repeat(' ', 300_000), 'big.xml');
             self::fail('The file should have been refused.');
         } catch (StatementRejected $e) {
             self::assertSame(StatementRejected::TOO_LARGE, $e->reason);
@@ -116,7 +114,7 @@ final class CamtTest extends TestCase
         $evil = mb_convert_encoding('<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE d [<!ENTITY x "y">]><Document>&x;</Document>', 'UTF-16LE', 'UTF-8');
 
         try {
-            $this->parser()->parse("\xFF\xFE" . $evil, 'evil.xml');
+            (void) $this->parser()->parse("\xFF\xFE" . $evil, 'evil.xml');
             self::fail('The file should have been refused.');
         } catch (StatementRejected $e) {
             self::assertSame(StatementRejected::UNSAFE_DOCUMENT, $e->reason);
@@ -134,7 +132,7 @@ final class CamtTest extends TestCase
 
         foreach ($variants as $what => $xml) {
             try {
-                $this->parser()->parse($xml, 'test.xml');
+                (void) $this->parser()->parse($xml, 'test.xml');
                 self::fail("$what should have been rejected.");
             } catch (StatementRejected $e) {
                 self::assertSame(StatementRejected::SCHEMA_INVALID, $e->reason, $what);

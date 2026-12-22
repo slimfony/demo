@@ -11,20 +11,15 @@ use Slimfony\Core\Health\ReadinessCheck;
  */
 final readonly class HttpReadinessCheck implements ReadinessCheck
 {
-    /** @var \Closure(string, float): int */
-    private \Closure $status;
-
     /**
-     * @param (\Closure(string, float): int)|null $status returns the HTTP status of a GET; defaults to a bounded stream request
+     * @param \Closure(string, float): int $status returns the HTTP status of a GET; by default a bounded stream request
      */
     public function __construct(
         private string $name,
         private string $url,
         private float $timeoutSeconds = 1.0,
-        ?\Closure $status = null,
-    ) {
-        $this->status = $status ?? self::request(...);
-    }
+        private \Closure $status = self::request(...),
+    ) {}
 
     #[\Override]
     public function name(): string
@@ -41,12 +36,15 @@ final readonly class HttpReadinessCheck implements ReadinessCheck
         }
     }
 
-    private static function request(string $url, float $timeout): int
+    private static function request(string $url, float $timeout): int // @phpstan-ignore method.unused (the default of $status)
     {
-        $context = stream_context_create(['http' => ['timeout' => $timeout, 'ignore_errors' => true, 'follow_location' => 0]]);
-        $body = @file_get_contents($url, false, $context, 0, 4096);
-        $headers = http_get_last_response_headers();
-        if (false === $body || null === $headers || !isset($headers[0]) || 1 !== preg_match('#^HTTP/\S+\s+(\d{3})#', $headers[0], $match)) {
+        $context = stream_context_create([
+            'http' => ['timeout' => $timeout, 'ignore_errors' => true, 'follow_location' => 0],
+            'stream' => ['error_mode' => \StreamErrorMode::Silent], // a failure is the exception below, not a PHP warning in the log
+        ]);
+        $body = file_get_contents($url, false, $context, 0, 4096);
+        $status = array_first(http_get_last_response_headers() ?? []) ?? '';
+        if (false === $body || 1 !== preg_match('#^HTTP/\S+\s+(\d{3})#', $status, $match)) {
             throw new \RuntimeException('No HTTP answer.');
         }
 

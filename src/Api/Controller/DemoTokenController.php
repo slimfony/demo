@@ -40,7 +40,7 @@ final readonly class DemoTokenController
         }
 
         try {
-            $token = $this->tokens->token($kind->value);
+            $token = $this->tokens->token($kind);
         } catch (\RuntimeException) {
             return new ProblemResponse(503, $requestId, 'The identity provider does not answer.');
         }

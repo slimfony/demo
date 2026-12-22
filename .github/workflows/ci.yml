@@ -27,8 +27,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
-          php-version: '8.4'
-          extensions: apcu, ctype, mbstring, pdo_pgsql, pdo_sqlite
+          php-version: '8.6'
+          extensions: apcu, ctype, curl, dom, mbstring, pdo_pgsql, pdo_sqlite, sodium, zip
           ini-values: apc.enable_cli=1
           coverage: none
       - run: composer validate --strict

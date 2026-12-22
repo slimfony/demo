@@ -25,7 +25,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: web
-          image: slimfony-demo:1.1.1
+          image: slimfony-demo:2.0.0
           ports:
             - { name: http, containerPort: 8080 }
           envFrom:
@@ -33,6 +33,10 @@ spec:
           env:
             - { name: DB_PASSWORD_FILE, value: /secrets/db_password }
             - { name: METRICS_TOKEN_FILE, value: /secrets/metrics_token }
+            # 18 PHP threads, 16 of them workers: the workers mostly wait for the database, so one CPU (the request below) keeps
+            # them busy; memory: the server process stays far below the limit (memory_limit 128M is a cap per thread, not a reservation)
+            - { name: PHP_THREADS, value: "18" }
+            - { name: PHP_WORKERS, value: "16" }
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

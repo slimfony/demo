@@ -11,8 +11,13 @@ use Demo\Idp\SigningKey;
 use Demo\Idp\TokenIssuer;
 use Demo\Idp\TokenKind;
 use Demo\Imports\RateLimiter;
+use Demo\Infrastructure\Http\ServiceUrl;
+use Demo\Infrastructure\Idp\HttpTokenSource;
+use Demo\Infrastructure\Prometheus\PrometheusQuery;
 use Demo\Tests\Imports\ArchiveInspectorTest;
 use Demo\Tests\Support\ArrayWindowCounter;
+use Demo\Tests\Support\FakeCheck;
+use Demo\Tests\Support\FakePrometheus;
 use Demo\Tests\Support\InMemoryStorage;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -42,16 +47,7 @@ final class ApiKernelTest extends TestCase
         foreach (['demo.status', 'demo.import.summary', 'demo.import.latest', 'demo.load.latest'] as $key) {
             apcu_delete($key); // answers shared for a second must not leak from one test into the next
         }
-        putenv('PROMETHEUS_URL=http://127.0.0.1:1'); // nothing listens there: the checks fail fast
-        putenv('NATS_MONITOR_URL=http://127.0.0.1:1');
-        putenv('IDP_URL=https://idp.invalid');
-    }
-
-    protected function tearDown(): void
-    {
-        putenv('PROMETHEUS_URL');
-        putenv('NATS_MONITOR_URL');
-        putenv('IDP_URL');
+        $this->idp = new TokenIssuer(new InMemoryKeySet(SigningKey::generate()), 'https://idp.test', 'demo-api');
     }
 
     private TokenIssuer $idp;
@@ -68,7 +64,6 @@ final class ApiKernelTest extends TestCase
         $counter = new ArrayWindowCounter();
 
         // the identity provider's key is known to the verifier, as the JWKS download would make it
-        $this->idp = new TokenIssuer(new InMemoryKeySet(SigningKey::generate()), 'https://idp.test', 'demo-api');
         $authenticator = new JwtAuthenticator(new JwtConfiguration('https://idp.test', 'demo-api', ['EdDSA']), new StaticKeyProvider(JWK::parseKeySet($this->idp->jwks(), 'EdDSA')), cacheSeconds: 0);
 
         return new Kernel(
@@ -83,6 +78,10 @@ final class ApiKernelTest extends TestCase
                 Retry::class => new Retry($connection),
                 Authenticator::class => $authenticator,
                 ChaosSwitch::class => new ChaosSwitch($chaos),
+                PrometheusQuery::class => new FakePrometheus([]),
+                HttpTokenSource::class => new HttpTokenSource(new ServiceUrl('IDP_URL', 'https://idp.test'), static fn(string $url): string => '{"token":"a.b.c","kid":"k1"}'),
+                'demo.check.nats' => new FakeCheck('nats', false),
+                'demo.check.prometheus' => new FakeCheck('prometheus', false),
                 // small limits, to hit them; one budget per kind of route
                 'demo.limit.sandbox' => new RateLimiter($counter, 3, name: 'sandbox'),
                 'demo.limit.upload' => new RateLimiter($counter, 3, name: 'upload'),
@@ -108,7 +107,7 @@ final class ApiKernelTest extends TestCase
     public function testMetricsAreProtectedAndCountTheRequestsByRouteName(): void
     {
         $kernel = $this->kernel();
-        $kernel->handle(Request::create('/healthz'));
+        self::assertSame(200, $kernel->handle(Request::create('/healthz'))->getStatusCode());
 
         self::assertSame(401, $kernel->handle(Request::create('/metrics'))->getStatusCode());
 

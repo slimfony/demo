@@ -52,12 +52,12 @@ final class StatsControllerTest extends TestCase
         self::assertIsArray($first);
         self::assertSame(8421.5, $first['requests_per_second']);
         self::assertSame(23.4, $first['p99_microseconds'], 'seconds are shown as microseconds');
-        self::assertEquals(120000, $first['requests_total']); // JSON has one number type
-        self::assertEquals(42, $first['gc_runs_total']);
+        self::assertEqualsWithDelta(120000, $first['requests_total'], 0.0); // JSON has one number type
+        self::assertEqualsWithDelta(42, $first['gc_runs_total'], 0.0);
         self::assertSame(310.5, $first['gc_cycles_per_second']);
-        self::assertEquals(33554432, $first['memory_bytes']);
-        self::assertEquals(5, $first['busy_workers']);
-        self::assertEquals(16, $first['total_workers']);
+        self::assertEqualsWithDelta(33554432, $first['memory_bytes'], 0.0);
+        self::assertEqualsWithDelta(5, $first['busy_workers'], 0.0);
+        self::assertEqualsWithDelta(16, $first['total_workers'], 0.0);
         self::assertSame(8, $prometheus->queries, 'the second call is served from the one-second share, Prometheus is not asked again');
     }
 

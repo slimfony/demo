@@ -46,7 +46,7 @@ final class StatementGenerator
         for ($i = 1; $i <= $statements; ++$i) {
             $wrong = $faultRate > 0 && $random->getInt(0, 9999) < (int) ($faultRate * 10_000);
             $kind = $wrong ? ($fault ?? self::FAULTS[$random->getInt(0, \count(self::FAULTS) - 1)]) : null;
-            $files[\sprintf('statement-%02d.xml', $i)] = $this->statement($random, \sprintf('S%d-%02d', $seed, $i), $kind, max(1, min(self::ACCOUNTS, $accounts)));
+            $files[\sprintf('statement-%02d.xml', $i)] = $this->statement($random, \sprintf('S%d-%02d', $seed, $i), $kind, clamp($accounts, 1, self::ACCOUNTS));
         }
 
         return $files;

@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Demo\Generator;
 
 use Demo\Camt\StatementGenerator;
+use Demo\Idp\TokenKind;
 use Demo\Imports\ImportSource;
 use Demo\Imports\RunRepository;
+use Demo\Infrastructure\Http\ServiceUrl;
 use Demo\Infrastructure\Idp\HttpTokenSource;
 use Doctrine\DBAL\Connection;
 use Psr\Log\LoggerInterface;
@@ -22,29 +24,22 @@ final readonly class RunGenerator
     private const int TOKEN_REFRESH_SECONDS = 240; // a demo token lives five minutes
     private const int STATEMENTS_PER_ZIP = 10;
 
-    /** @var \Closure(string, string, array<string, string>): array{int, string} */
-    private \Closure $post;
-
-    /** @var \Closure(): float */
-    private \Closure $now;
-
     /**
-     * @param (\Closure(string, string, array<string, string>): array{int, string})|null $post url, body and headers in; status and body out
-     * @param (\Closure(): float)|null                                                    $now  seconds since the epoch; defaults to microtime(true)
+     * @param \Closure(string, string, array<string, string>): array{int, string} $post url, body and headers in; status and body out
+     * @param \Closure(): float                                                   $now  seconds since the epoch
      */
     public function __construct(
         private Connection $connection,
         private RunRepository $runs,
         private StatementGenerator $generator,
         private HttpTokenSource $tokens,
-        private string $apiUrl,
+        private ServiceUrl $api,
         private ?LoggerInterface $logger = null,
-        ?\Closure $post = null,
-        ?\Closure $now = null,
-    ) {
-        $this->post = $post ?? self::send(...);
-        $this->now = $now ?? static fn(): float => microtime(true);
-    }
+        private \Closure $post = self::send(...),
+        private \Closure $now = static function (): float {
+            return microtime(true);
+        },
+    ) {}
 
     /**
      * @return bool true when a run was served, false when none was waiting
@@ -57,7 +52,7 @@ final readonly class RunGenerator
         }
         $this->logger?->info('A run starts', ['run' => $run['id'], 'zips' => $run['zips']]);
 
-        $token = $this->tokens->token('valid');
+        $token = $this->tokens->token(TokenKind::Valid);
         $tokenAt = hrtime(true) / 1e9;
         // a statement id contains its seed and is unique in the database for good: the seeds of a run are its start in milliseconds
         // times a thousand (a run has at most a thousand ZIPs), so no two runs ever share one (the sandbox's sample seeds are far below)
@@ -65,12 +60,12 @@ final readonly class RunGenerator
 
         for ($index = 0; $index < $run['zips']; ++$index) {
             if (hrtime(true) / 1e9 - $tokenAt > self::TOKEN_REFRESH_SECONDS) {
-                $token = $this->tokens->token('valid');
+                $token = $this->tokens->token(TokenKind::Valid);
                 $tokenAt = hrtime(true) / 1e9;
             }
             $sandbox = 0 === $index % self::SANDBOX_EVERY;
             $zip = $this->generator->zip($this->generator->files($seedBase + $index, self::STATEMENTS_PER_ZIP, $run['fault_rate'], null, $run['accounts']));
-            $url = $this->apiUrl . ($sandbox ? '/public/drop' : \sprintf('/api/imports?mode=%s&lock_order=%s', $run['mode']->value, $run['lock_order']->value));
+            $url = $sandbox ? $this->api->to('/public/drop') : $this->api->to('/api/imports', ['mode' => $run['mode']->value, 'lock_order' => $run['lock_order']->value]);
             $headers = ['Content-Type' => 'application/zip'] + ($sandbox ? [] : ['Authorization' => 'Bearer ' . $token]);
 
             try {
@@ -78,7 +73,7 @@ final readonly class RunGenerator
             } catch (\Throwable) {
                 [$status, $body] = [0, ''];
             }
-            $answer = json_decode($body, true);
+            $answer = json_decode($body, true, 4);
             $batchId = 202 === $status && \is_array($answer) && \is_string($answer['id'] ?? null) ? $answer['id'] : null;
             $this->runs->recordItem($this->connection, $run['id'], $index, $batchId, $sandbox ? ImportSource::Public : ImportSource::Jwt, $status);
         }
@@ -94,16 +89,21 @@ final readonly class RunGenerator
      *
      * @return array{int, string}
      */
-    private static function send(string $url, string $body, array $headers): array
+    private static function send(string $url, string $body, array $headers): array // @phpstan-ignore method.unused (the default of $post)
     {
-        $lines = [];
-        foreach ($headers as $name => $value) {
-            $lines[] = $name . ': ' . $value;
-        }
-        $context = stream_context_create(['http' => ['method' => 'POST', 'header' => implode("\r\n", $lines), 'content' => $body, 'timeout' => 10.0, 'follow_location' => 0, 'ignore_errors' => true]]);
-        $response = @file_get_contents($url, false, $context, 0, 65_536);
-        $headers = http_get_last_response_headers();
-        $status = isset($headers[0]) && 1 === preg_match('#^HTTP/\S+ (\d{3})#', $headers[0], $match) ? (int) $match[1] : 0;
+        $context = stream_context_create([
+            'http' => [
+                'method' => 'POST',
+                'header' => implode("\r\n", array_map(static fn(string $name, string $value): string => $name . ': ' . $value, array_keys($headers), $headers)),
+                'content' => $body,
+                'timeout' => 10.0,
+                'follow_location' => 0,
+                'ignore_errors' => true,
+            ],
+            'stream' => ['error_mode' => \StreamErrorMode::Silent], // a failed upload is recorded with the status 0, not as a PHP warning
+        ]);
+        $response = file_get_contents($url, false, $context, 0, 65_536);
+        $status = 1 === preg_match('#^HTTP/\S+ (\d{3})#', array_first(http_get_last_response_headers() ?? []) ?? '', $match) ? (int) $match[1] : 0;
 
         return [$status, false === $response ? '' : $response];
     }

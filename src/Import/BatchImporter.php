@@ -60,11 +60,12 @@ final readonly class BatchImporter
     }
 
     /**
-     * @param (\Closure(): void)|null $claimed called once the batch is this worker's, before any work (not for a repeated delivery)
+     * @param \Closure(): void $claimed called once the batch is this worker's, before any work (not for a repeated delivery)
      *
-     * @return ImportResult|null null when the batch was not waiting for this worker (a repeated delivery)
+     * @return ImportResult|null null when the batch was not waiting for this worker (a repeated delivery): the message is only acknowledged
      */
-    public function import(string $batchId, string $worker, ?\Closure $claimed = null): ?ImportResult
+    #[\NoDiscard]
+    public function import(string $batchId, string $worker, \Closure $claimed = static function (): void {}): ?ImportResult
     {
         $batch = $this->timed('claim', fn(): ?array => $this->batches->claim($batchId, $worker));
         if (null === $batch) {
@@ -72,7 +73,7 @@ final readonly class BatchImporter
         }
 
         try {
-            $claimed?->__invoke();
+            $claimed();
             $this->chaos->strike(); // normally nothing; the demo's chaos switch can kill this process right here
 
             return $this->run($batchId, $batch);
@@ -105,9 +106,9 @@ final readonly class BatchImporter
             $files = $this->timed('unzip', fn(): array => $this->archives->read($batch['bytes'], $source->limits()));
         } catch (RejectedUpload $e) {
             $this->batches->recordErrors($batchId, [new StatementRejected($e->reason, '*', $e->getMessage())]);
-            $this->batches->finish($batchId, ImportResult::FAILED, 0);
+            $this->batches->finish($batchId, BatchStatus::Failed, 0);
 
-            return new ImportResult($batchId, $mode->value, $source->value, ImportResult::FAILED, 0, 0, 0, 0, (hrtime(true) - $started) / 1e9, [$e->reason => 1]);
+            return new ImportResult($batchId, $mode, $source, BatchStatus::Failed, 0, 0, 0, 0, (hrtime(true) - $started) / 1e9, [$e->reason => 1]);
         }
 
         // read and check everything that needs no database first
@@ -133,14 +134,18 @@ final readonly class BatchImporter
 
         $finishStart = hrtime(true);
         $this->batches->recordErrors($batchId, $errors); // outside every transaction: the rows survive the rollbacks above
-        $failed = \count(array_filter($errors, static fn(StatementRejected $e): bool => StatementRejected::ROLLED_BACK !== $e->reason));
-        $status = ImportMode::Strict === $mode && $failed > 0 ? ImportResult::FAILED : ImportResult::DONE;
+        $failed = $errors
+            |> array_filter(?, static fn(StatementRejected $e): bool => StatementRejected::ROLLED_BACK !== $e->reason)
+            |> \count(...);
+        $status = ImportMode::Strict === $mode && $failed > 0 ? BatchStatus::Failed : BatchStatus::Done;
         $this->batches->finish($batchId, $status, $failed);
         $this->stages?->observe((hrtime(true) - $finishStart) / 1e9, ['finish']);
 
-        $reasons = array_count_values(array_map(static fn(StatementRejected $error): string => $error->reason, $errors));
+        $reasons = $errors
+            |> array_map(static fn(StatementRejected $error): string => $error->reason, ?)
+            |> array_count_values(...);
 
-        return new ImportResult($batchId, $mode->value, $source->value, $status, $ok, $failed, $rolledBack, $entries, (hrtime(true) - $started) / 1e9, $reasons);
+        return new ImportResult($batchId, $mode, $source, $status, $ok, $failed, $rolledBack, $entries, (hrtime(true) - $started) / 1e9, $reasons);
     }
 
     /**
