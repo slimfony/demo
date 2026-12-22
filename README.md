@@ -145,7 +145,7 @@ composer ci
 
 On GitHub, **Use this template** creates a repository with this content and none of its history. What is left to you: remove what you do not need (the import, the identity provider, the chaos switches, the page), and rename the services in `compose.yaml`, the `Dockerfile` and `k8s/`. Keep `tests/ArchitectureTest.php` and the CI: they hold the code to the rules of the core.
 
-> **A smaller starting point is planned:** `slimfony/starter-template`, a template repository without the demo's import, identity provider, chaos switches and page, with only the structure every service needs (the composition root, the compiled container, health checks and metrics, the Dockerfile, the compose file, the CI and the architecture test). Until it exists, start from this repository as described above.
+> **A smaller starting point:** [`slimfony/starter-template`](https://github.com/slimfony/starter-template) is a template repository without the demo's import, identity provider, chaos switches and page, with only the structure every service needs (the composition root, the compiled container, health checks and metrics, the Dockerfile, the compose file, the CI and the architecture test). Start there for a new service; start from this repository if you want the full reference.
 ## Development
 
 Requirements: PHP 8.6 with the extensions `apcu`, `curl`, `dom`, `mbstring`, `pdo_pgsql`, `sodium` and `zip` (Composer checks them), and Docker for the stack. The tests that need PostgreSQL run when `TEST_DATABASE_URL` is set (`pdo-pgsql://user:password@host:5432/database`; the CI sets it), the APCu tests with `apc.enable_cli=1`.
