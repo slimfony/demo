@@ -307,7 +307,7 @@ services:
 
   prometheus:
     <<: *service
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     depends_on:
       init:
         condition: service_completed_successfully
