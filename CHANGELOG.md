@@ -4,6 +4,13 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-12-23
+
+### Fixed
+- Uses slimfony/core 2.0.3: every worker accepts a rotated key of the identity provider at once, and the log hides `password => x`.
+- Kubernetes: the liveness probe of the relay and the importers no longer restarts a healthy worker while the database is down (a turn of the loop takes about 15 seconds then; the probe waited for 5).
+- The Kubernetes README says when the address rule of the ingress does not protect: behind a load balancer that hides the client's address.
+
 ## [2.0.2] - 2026-12-23
 
 Fixes from a security and enterprise-use review, on slimfony/core 2.0.2. The database role and the new index exist on a fresh database only: an existing stack keeps working as it was, and needs `docker compose down -v` once to get them.
@@ -198,7 +205,8 @@ First release: a complete service on slimfony/core 0.3.0, started with one `dock
 - **Metrics** of the API, the relay and every importer, scraped by Prometheus; Grafana panels for all of them.
 - **Quality:** PHPStan at max level, PER-CS, behavioural tests (also against a real PostgreSQL), an end-to-end script that starts the stack and checks it, CI on GitHub Actions.
 
-[Unreleased]: https://github.com/slimfony/demo/compare/v2.0.2...HEAD
+[Unreleased]: https://github.com/slimfony/demo/compare/v2.0.3...HEAD
+[2.0.3]: https://github.com/slimfony/demo/compare/v2.0.2...v2.0.3
 [2.0.2]: https://github.com/slimfony/demo/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/slimfony/demo/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/slimfony/demo/compare/v1.2.0...v2.0.0

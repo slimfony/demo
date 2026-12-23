@@ -6,8 +6,8 @@ resources:
   - web.yaml
   - workers.yaml
   - idp.yaml
-# Point the image at your registry:  kustomize edit set image slimfony-demo=registry.example.com/slimfony-demo:2.0.2
+# Point the image at your registry:  kustomize edit set image slimfony-demo=registry.example.com/slimfony-demo:2.0.3
 images:
   - name: slimfony-demo
     newName: slimfony-demo
-    newTag: 2.0.2
+    newTag: 2.0.3

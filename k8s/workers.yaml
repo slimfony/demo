@@ -18,7 +18,7 @@ spec:
       securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
       containers:
         - name: relay
-          image: slimfony-demo:2.0.2
+          image: slimfony-demo:2.0.3
           command: ["php", "-d", "apc.enable_cli=1", "bin/relay"]
           ports:
             - { name: metrics, containerPort: 9100 }
@@ -34,11 +34,12 @@ spec:
             tcpSocket: { port: metrics }
             periodSeconds: 10
           # The loop answers this port between two units of work, so an answer (a 401 is one) means that it turns; an open port alone
-          # does not. Two and a half minutes without one is longer than any batch may take: the process hangs.
+          # does not. A database that is down slows a turn to about 15 seconds, and that is no reason for a restart. Five minutes
+          # without an answer is: the process hangs, for example on a connection whose other end is gone without a word.
           livenessProbe:
-            exec: { command: ["curl", "-s", "-o", "/dev/null", "--max-time", "5", "http://127.0.0.1:9100/metrics"] }
-            periodSeconds: 30
-            timeoutSeconds: 6
+            exec: { command: ["curl", "-s", "-o", "/dev/null", "--max-time", "30", "http://127.0.0.1:9100/metrics"] }
+            periodSeconds: 60
+            timeoutSeconds: 35
             failureThreshold: 5
           resources:
             requests: { cpu: 100m, memory: 64Mi }
@@ -69,7 +70,7 @@ spec:
       securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
       containers:
         - name: importer
-          image: slimfony-demo:2.0.2
+          image: slimfony-demo:2.0.3
           command: ["php", "-d", "apc.enable_cli=1", "bin/importer"]
           ports:
             - { name: metrics, containerPort: 9100 }
@@ -85,11 +86,12 @@ spec:
             tcpSocket: { port: metrics }
             periodSeconds: 10
           # The loop answers this port between two units of work, so an answer (a 401 is one) means that it turns; an open port alone
-          # does not. Two and a half minutes without one is longer than any batch may take: the process hangs.
+          # does not. A database that is down slows a turn to about 15 seconds, and that is no reason for a restart. Five minutes
+          # without an answer is: the process hangs, for example on a connection whose other end is gone without a word.
           livenessProbe:
-            exec: { command: ["curl", "-s", "-o", "/dev/null", "--max-time", "5", "http://127.0.0.1:9100/metrics"] }
-            periodSeconds: 30
-            timeoutSeconds: 6
+            exec: { command: ["curl", "-s", "-o", "/dev/null", "--max-time", "30", "http://127.0.0.1:9100/metrics"] }
+            periodSeconds: 60
+            timeoutSeconds: 35
             failureThreshold: 5
           resources:
             requests: { cpu: 250m, memory: 96Mi }
@@ -156,7 +158,7 @@ spec:
       securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
       containers:
         - name: generator
-          image: slimfony-demo:2.0.2
+          image: slimfony-demo:2.0.3
           command: ["php", "bin/generator"]
           envFrom:
             - configMapRef: { name: demo-config }

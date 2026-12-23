@@ -25,7 +25,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: web
-          image: slimfony-demo:2.0.2
+          image: slimfony-demo:2.0.3
           ports:
             - { name: http, containerPort: 8080 }
           envFrom:
