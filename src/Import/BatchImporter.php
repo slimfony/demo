@@ -62,7 +62,7 @@ final readonly class BatchImporter
     /**
      * @param \Closure(): void $claimed called once the batch is this worker's, before any work (not for a repeated delivery)
      *
-     * @return ImportResult|null null when the batch was not waiting for this worker (a repeated delivery): the message is only acknowledged
+     * @return ImportResult|null null when the batch was not waiting for this worker (a repeated delivery) or another one took it over meanwhile: the message is only acknowledged
      */
     #[\NoDiscard]
     public function import(string $batchId, string $worker, \Closure $claimed = static function (): void {}): ?ImportResult
@@ -77,8 +77,10 @@ final readonly class BatchImporter
             $this->chaos->strike(); // normally nothing; the demo's chaos switch can kill this process right here
 
             return $this->run($batchId, $batch);
+        } catch (ClaimLost) { // this worker was too slow and counted as dead: the batch is the other one's now
+            return null;
         } catch (\Throwable $e) { // for example a deadlock that outlasted every retry: the broker will deliver the message again
-            $this->batches->release($batchId);
+            $this->batches->release($batchId, $batch['claim']);
 
             throw $e;
         }
@@ -86,14 +88,17 @@ final readonly class BatchImporter
 
     /**
      * Ends a batch that could not be imported after every delivery the broker allows: it becomes `failed`, with the reason on record.
+     *
+     * @return bool false when another worker is on it, or has finished it
      */
-    public function giveUp(string $batchId, int $attempts, \Throwable $cause): void
+    #[\NoDiscard]
+    public function giveUp(string $batchId, int $attempts, \Throwable $cause): bool
     {
-        $this->batches->giveUp($batchId, $attempts, new \ReflectionClass($cause)->getShortName());
+        return $this->batches->giveUp($batchId, $attempts, new \ReflectionClass($cause)->getShortName());
     }
 
     /**
-     * @param array{mode: string, source: string, lock_order: string, bytes: string} $batch
+     * @param array{claim: string, mode: string, source: string, lock_order: string, bytes: string} $batch
      */
     private function run(string $batchId, array $batch): ImportResult
     {
@@ -105,8 +110,7 @@ final readonly class BatchImporter
         try {
             $files = $this->timed('unzip', fn(): array => $this->archives->read($batch['bytes'], $source->limits()));
         } catch (RejectedUpload $e) {
-            $this->batches->recordErrors($batchId, [new StatementRejected($e->reason, '*', $e->getMessage())]);
-            $this->batches->finish($batchId, BatchStatus::Failed, 0);
+            $this->batches->finish($batchId, $batch['claim'], BatchStatus::Failed, 0, [new StatementRejected($e->reason, '*', $e->getMessage())]);
 
             return new ImportResult($batchId, $mode, $source, BatchStatus::Failed, 0, 0, 0, 0, (hrtime(true) - $started) / 1e9, [$e->reason => 1]);
         }
@@ -129,16 +133,15 @@ final readonly class BatchImporter
         });
 
         [$ok, $entries, $errors, $rolledBack] = $this->timed('write', fn(): array => ImportMode::Strict === $mode
-            ? $this->strict($batchId, $statements, $errors)
-            : $this->partial($batchId, $statements, $errors, $order));
+            ? $this->strict($batchId, $batch['claim'], $statements, $errors)
+            : $this->partial($batchId, $batch['claim'], $statements, $errors, $order));
 
         $finishStart = hrtime(true);
-        $this->batches->recordErrors($batchId, $errors); // outside every transaction: the rows survive the rollbacks above
         $failed = $errors
             |> array_filter(?, static fn(StatementRejected $e): bool => StatementRejected::ROLLED_BACK !== $e->reason)
             |> \count(...);
         $status = ImportMode::Strict === $mode && $failed > 0 ? BatchStatus::Failed : BatchStatus::Done;
-        $this->batches->finish($batchId, $status, $failed);
+        $this->batches->finish($batchId, $batch['claim'], $status, $failed, $errors);
         $this->stages?->observe((hrtime(true) - $finishStart) / 1e9, ['finish']);
 
         $reasons = $errors
@@ -154,7 +157,7 @@ final readonly class BatchImporter
      *
      * @return array{int, int, list<StatementRejected>, int} statements booked, entries booked, all errors, rolled back
      */
-    private function partial(string $batchId, array $statements, array $errors, LockOrder $order): array
+    private function partial(string $batchId, string $claim, array $statements, array $errors, LockOrder $order): array
     {
         $ok = 0;
         $entries = 0;
@@ -166,7 +169,7 @@ final readonly class BatchImporter
                 continue;
             }
             try {
-                $entries += $this->retry->transactional(fn(Connection $connection): int => $this->writer->write($connection, $statement, $batchId, $order));
+                $entries += $this->retry->transactional(fn(Connection $connection): int => $this->writer->write($connection, $statement, $batchId, $claim, $order));
                 ++$ok;
             } catch (StatementRejected $e) { // this statement was rolled back; the next one is a new transaction
                 $errors[] = $e;
@@ -182,10 +185,10 @@ final readonly class BatchImporter
      *
      * @return array{int, int, list<StatementRejected>, int}
      */
-    private function strict(string $batchId, array $statements, array $errors): array
+    private function strict(string $batchId, string $claim, array $statements, array $errors): array
     {
         try {
-            $entries = $this->retry->transactional(function (Connection $connection) use ($batchId, $statements, $errors): int {
+            $entries = $this->retry->transactional(function (Connection $connection) use ($batchId, $claim, $statements, $errors): int {
                 $this->writer->lockInOrder($connection, $statements); // a fixed order of locks: the ZIP waits for its turn instead of deadlocking
                 $booked = [];
                 $bad = $errors;
@@ -193,7 +196,7 @@ final readonly class BatchImporter
                 foreach ($statements as $statement) {
                     $connection->createSavepoint(self::SAVEPOINT);
                     try {
-                        $entries += $this->writer->write($connection, $statement, $batchId, LockOrder::Sorted, locked: true);
+                        $entries += $this->writer->write($connection, $statement, $batchId, $claim, LockOrder::Sorted, locked: true);
                         $connection->releaseSavepoint(self::SAVEPOINT);
                         $booked[] = $statement;
                     } catch (StatementRejected $e) {

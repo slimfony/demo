@@ -73,13 +73,15 @@ final class StatementWriter
     }
 
     /**
-     * @param bool $locked the caller has locked the rows already (the strict mode does it for the whole ZIP)
+     * @param string $claim  the worker's claim on the batch (ImportRepository::claim())
+     * @param bool   $locked the caller has locked the rows already (the strict mode does it for the whole ZIP)
      *
      * @return int the number of entries booked
      *
      * @throws StatementRejected for the rules that need the database: unknown account, currency, duplicate statement
+     * @throws ClaimLost         when another worker has taken the batch over
      */
-    public function write(Connection $connection, Statement $statement, string $batchId, LockOrder $order = LockOrder::Sorted, bool $locked = false): int
+    public function write(Connection $connection, Statement $statement, string $batchId, string $claim, LockOrder $order = LockOrder::Sorted, bool $locked = false): int
     {
         if (LockOrder::Sorted === $order && !$locked) {
             $accountCurrency = $this->lockInOrder($connection, [$statement])[$statement->iban] ?? false;
@@ -94,7 +96,7 @@ final class StatementWriter
         }
 
         try {
-            $statementPk = $this->insertStatement($connection, $statement, $batchId);
+            $statementPk = $this->insertStatement($connection, $statement, $batchId, $claim);
         } catch (UniqueConstraintViolationException) {
             throw new StatementRejected(StatementRejected::DUPLICATE_STATEMENT, $statement->file, 'A statement with this id was already imported.', $statement->id);
         }
@@ -132,13 +134,17 @@ final class StatementWriter
     /**
      * The statement and its first entries in one round trip (a data-modifying WITH): the id the entries need never leaves the database.
      * The unique constraint on the statement id still fires here, as it does for a plain insert.
+     * It inserts nothing unless the batch is still the caller's; the shared lock on the batch lasts until the commit, so nobody
+     * can take the batch over between this check and the commit.
      *
      * @return int the id of the statement
      */
-    private function insertStatement(Connection $connection, Statement $statement, string $batchId): int
+    private function insertStatement(Connection $connection, Statement $statement, string $batchId, string $claim): int
     {
-        $header = [$batchId, $statement->id, $statement->iban, $statement->currency, $statement->periodFrom, $statement->periodTo, Money::format($statement->openingCents), Money::format($statement->closingCents)];
-        $insert = 'INSERT INTO statements (batch_id, statement_id, iban, currency, period_from, period_to, opening_balance, closing_balance) VALUES (?, ?, ?, ?, ?, ?, ?, ?)';
+        $header = [$statement->id, $statement->iban, $statement->currency, $statement->periodFrom, $statement->periodTo, Money::format($statement->openingCents), Money::format($statement->closingCents), $batchId, $claim];
+        $insert = "INSERT INTO statements (batch_id, statement_id, iban, currency, period_from, period_to, opening_balance, closing_balance)
+                   SELECT id, ?::text, ?::text, ?::text, ?::timestamptz, ?::timestamptz, ?::numeric, ?::numeric
+                   FROM batches WHERE id = ? AND status = 'running' AND started_at = ?::timestamptz FOR SHARE";
         $first = \array_slice($statement->entries, 0, self::ENTRIES_PER_INSERT);
 
         if ([] === $first) {
@@ -160,7 +166,7 @@ final class StatementWriter
             );
         }
 
-        return \is_int($id) ? $id : throw new \UnexpectedValueException('The statement was not inserted.');
+        return \is_int($id) ? $id : throw new ClaimLost();
     }
 
     /**

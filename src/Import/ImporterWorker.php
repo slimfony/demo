@@ -79,7 +79,11 @@ final readonly class ImporterWorker
                 throw $e; // not acknowledged: the broker delivers it again
             }
             // the last delivery failed too: the batch ends as failed, on record, and the message is acknowledged
-            $this->importer->giveUp($batchId, $delivered, $e);
+            if (!$this->importer->giveUp($batchId, $delivered, $e)) {
+                $this->logger->warning('The last delivery failed, but another worker has the batch', ['batch_id' => $batchId, 'worker' => $this->worker, 'exception' => $e]);
+
+                return;
+            }
             $this->deadLettered->inc();
             $this->logger->error('A batch was given up after the last delivery', ['batch_id' => $batchId, 'worker' => $this->worker, 'attempt' => $delivered, 'exception' => $e]);
             $this->publish('batch', ['id' => $batchId, 'state' => BatchStatus::Failed->value, 'worker' => $this->worker, 'ok' => 0, 'failed' => 0, 'rolled_back' => 0, 'ms' => 0]);
@@ -87,7 +91,7 @@ final readonly class ImporterWorker
             return;
         }
         if (null === $result) {
-            $this->logger->info('Batch already taken, message acknowledged', ['batch_id' => $batchId, 'worker' => $this->worker]);
+            $this->logger->info('Batch taken by another worker, message acknowledged', ['batch_id' => $batchId, 'worker' => $this->worker]);
 
             return;
         }

@@ -10,6 +10,8 @@ use Demo\Camt\StatementRejected;
 use Demo\Camt\StatementRules;
 use Demo\Import\ArchiveReader;
 use Demo\Import\BatchImporter;
+use Demo\Import\BatchStatus;
+use Demo\Import\ClaimLost;
 use Demo\Import\ImportRepository;
 use Demo\Import\StatementWriter;
 use Demo\Imports\Archive;
@@ -72,6 +74,43 @@ final class BatchRecoveryTest extends PostgresTestCase
         self::assertNotNull($this->repository->claim($id, 'w2'), 'w1 started it two minutes ago and never finished: it is taken again');
     }
 
+    public function testAWorkerWhoseBatchWasTakenOverChangesNothingAnyMore(): void
+    {
+        $id = $this->queue($this->generator->files(1, 3));
+        $slow = $this->repository->claim($id, 'slow');
+        self::assertNotNull($slow);
+        $this->connection->executeStatement("UPDATE batches SET started_at = now() - interval '2 minutes' WHERE id = ?", [$id]);
+        $current = $this->repository->claim($id, 'w2');
+        self::assertNotNull($current);
+
+        $this->repository->release($id, $slow['claim']);
+        self::assertFalse($this->repository->giveUp($id, 5, 'DeadlockException'));
+        try {
+            $this->repository->finish($id, $slow['claim'], BatchStatus::Done, 0, [new StatementRejected(StatementRejected::DUPLICATE_STATEMENT, 'a.xml', 'late', 'S1')]);
+            self::fail('The slow worker still believes the batch is its own.');
+        } catch (ClaimLost) {
+        }
+        self::assertSame('running', $this->batchStatus($id));
+        self::assertSame(0, $this->rows('import_errors'));
+
+        $this->repository->finish($id, $current['claim'], BatchStatus::Done, 0, []);
+        self::assertSame('done', $this->batchStatus($id));
+    }
+
+    public function testAnImportWhoseBatchIsTakenOverHalfWayStopsAndBooksNothing(): void
+    {
+        $id = $this->queue($this->generator->files(1, 3));
+
+        $result = $this->importer->import($id, 'slow', function () use ($id): void { // it stalls right after it has taken the batch
+            $this->connection->executeStatement("UPDATE batches SET started_at = now() - interval '2 minutes' WHERE id = ?", [$id]);
+            self::assertNotNull($this->repository->claim($id, 'w2'));
+        });
+
+        self::assertNull($result);
+        self::assertSame(0, $this->rows('statements'));
+        self::assertSame(1, $this->rows('batches', "status = 'running' AND worker = 'w2'"));
+    }
+
     public function testAFailureGivesTheBatchBackSoItIsNotLostWhenTheMessageComesAgain(): void
     {
         $id = $this->queue($this->generator->files(1, 3));
@@ -93,9 +132,10 @@ final class BatchRecoveryTest extends PostgresTestCase
         $id = $this->queue($files);
 
         // an earlier run booked the first statement and then its worker died
-        self::assertNotNull($this->repository->claim($id, 'dead-worker'));
+        $dead = $this->repository->claim($id, 'dead-worker');
+        self::assertNotNull($dead);
         $first = $this->parser->parse(array_values($files)[0], 'statement-01.xml');
-        new Retry($this->connection)->transactional(fn(Connection $connection): int => $this->writer->write($connection, $first, $id));
+        new Retry($this->connection)->transactional(fn(Connection $connection): int => $this->writer->write($connection, $first, $id, $dead['claim']));
         $this->connection->executeStatement("UPDATE batches SET started_at = now() - interval '2 minutes' WHERE id = ?", [$id]);
 
         $result = $this->importer->import($id, 'w2');
@@ -140,9 +180,8 @@ final class BatchRecoveryTest extends PostgresTestCase
     public function testABatchThatWasGivenUpAlsoDropsItsZip(): void
     {
         $id = $this->queue($this->generator->files(1, 3));
-        self::assertNotNull($this->repository->claim($id, 'w1'));
 
-        $this->repository->giveUp($id, 5, 'DeadlockException');
+        self::assertTrue($this->repository->giveUp($id, 5, 'DeadlockException'));
 
         self::assertSame('failed', $this->batchStatus($id));
         self::assertSame(1, $this->rows('batches', 'payload IS NULL'));
@@ -151,17 +190,23 @@ final class BatchRecoveryTest extends PostgresTestCase
     public function testTheRejectionsOfABatchAreWrittenInOneGoAndReplacedByARerun(): void
     {
         $id = $this->queue($this->generator->files(1, 3));
-        $this->repository->recordErrors($id, [
+        $run = function (array $errors) use ($id): void {
+            $this->connection->executeStatement("UPDATE batches SET status = 'queued', payload = '' WHERE id = ?", [$id]);
+            $batch = $this->repository->claim($id, 'w1');
+            self::assertNotNull($batch);
+            $this->repository->finish($id, $batch['claim'], BatchStatus::Done, \count($errors), $errors);
+        };
+        $run([
             new StatementRejected(StatementRejected::BALANCE_MISMATCH, 'a.xml', 'one', 'S1'),
             new StatementRejected(StatementRejected::SCHEMA_INVALID, 'b.xml', 'two'),
         ]);
         self::assertSame(2, $this->rows('import_errors'));
         self::assertSame(1, $this->rows('import_errors', 'statement_id IS NULL'));
 
-        $this->repository->recordErrors($id, [new StatementRejected(StatementRejected::UNKNOWN_ACCOUNT, 'c.xml', 'three', 'S3')]);
+        $run([new StatementRejected(StatementRejected::UNKNOWN_ACCOUNT, 'c.xml', 'three', 'S3')]);
         self::assertSame([StatementRejected::UNKNOWN_ACCOUNT], $this->connection->fetchFirstColumn('SELECT reason FROM import_errors'), 'the earlier run\'s rows are replaced');
 
-        $this->repository->recordErrors($id, []);
+        $run([]);
         self::assertSame(0, $this->rows('import_errors'), 'a rerun without rejections leaves none');
     }
 }
