@@ -33,7 +33,7 @@ services:
 
   postgres:
     <<: *service
-    image: postgres:17.11-alpine3.24
+    image: postgres:17.12-alpine3.24
     depends_on:
       init:
         condition: service_completed_successfully
