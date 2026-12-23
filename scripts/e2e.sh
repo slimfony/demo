@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 docker compose up -d --build --wait --wait-timeout 300
 trap 'docker compose logs --tail 50; docker compose down -v' ERR
 
-base=http://localhost:8080
+base=${BASE:-http://localhost:8080}
 fail() { echo "FAIL: $*" >&2; exit 1; }
 status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 

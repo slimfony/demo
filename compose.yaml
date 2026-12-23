@@ -39,8 +39,7 @@ services:
         condition: service_completed_successfully
     environment:
       POSTGRES_DB: demo
-      POSTGRES_USER: demo
-      POSTGRES_PASSWORD_FILE: /secrets/db_password
+      POSTGRES_PASSWORD_FILE: /secrets/db_password # of the administrator, until role.sql takes it away; the services log in as `demo`
     command:
       - postgres
       - -c
@@ -58,6 +57,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - secrets:/secrets:ro
+      - ./docker/postgres/role.sql:/docker-entrypoint-initdb.d/05-role.sql:ro
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/10-guards.sql:ro
       - ./docker/postgres/20-schema.sql:/docker-entrypoint-initdb.d/20-schema.sql:ro
       - ./docker/postgres/30-import.sql:/docker-entrypoint-initdb.d/30-import.sql:ro

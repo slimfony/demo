@@ -18,7 +18,7 @@ spec:
       securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
       containers:
         - name: idp
-          image: slimfony-demo:2.0.0
+          image: slimfony-demo:2.0.2
           command: ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile.idp", "--adapter", "caddyfile"]
           ports:
             - { name: https, containerPort: 8443 }

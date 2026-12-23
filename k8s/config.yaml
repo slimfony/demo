@@ -12,6 +12,7 @@ data:
   DB_NAME: demo
   DB_USER: demo
   DB_TRANSACTION_POOLING: "true"
+  # PGSSLMODE: verify-full # read by the PostgreSQL client itself: set it when the database is not on a network you trust
   NATS_HOST: nats
   NATS_MONITOR_URL: http://nats:8222
   PROMETHEUS_URL: http://prometheus:9090
@@ -27,7 +28,7 @@ data:
   CHAOS_ENABLED: "false"
   TRUSTED_PROXIES: "10.0.0.0/8" # the ingress controller's address range: nothing is trusted unless it is set
 ---
-# Only the ingress controller may reach the web pods from outside; nothing else may talk to the workers.
+# Only the ingress controller may reach the web pods from outside.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -46,6 +47,23 @@ spec:
             matchLabels: { kubernetes.io/metadata.name: monitoring }
       ports:
         - { port: 8080 }
+---
+# The workers serve nothing but their metrics, and only to Prometheus: a slow client on that port would hold up their work.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: workers-from-prometheus
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app.kubernetes.io/name, operator: In, values: [relay, importer, generator] }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: monitoring }
+      ports:
+        - { port: 9100 }
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -67,6 +85,8 @@ kind: Ingress
 metadata:
   name: web
   annotations:
+    # the demo gives tokens to anybody and starts load runs on request (README, Known limits): let only your own network in
+    nginx.ingress.kubernetes.io/whitelist-source-range: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16" # replace
     nginx.ingress.kubernetes.io/proxy-body-size: 1m # the largest upload
     nginx.ingress.kubernetes.io/proxy-buffering: "off" # the Mercure event stream must not be buffered
 spec:

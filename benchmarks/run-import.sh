@@ -12,7 +12,7 @@ pool=${2:?on|off}
 zips=${3:-1000}
 out=${4:-benchmarks/results/$(date +%Y-%m-%d)}
 mkdir -p "$out"
-sql() { docker compose exec -T postgres psql -U demo -d demo -tAc "$1"; }
+sql() { docker compose exec -T postgres psql -U postgres -d demo -tAc "$1"; }
 
 if [ "$pool" = off ]; then
   export BENCH_DB_HOST=postgres BENCH_DB_PORT=5432 BENCH_DB_POOLING=false

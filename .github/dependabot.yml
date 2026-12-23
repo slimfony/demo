@@ -14,6 +14,14 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  # the images of compose.yaml; a new major version (PostgreSQL) needs more than a new tag
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   # the browser tests (Playwright); the page itself has no dependencies
   - package-ecosystem: npm
     directory: /e2e

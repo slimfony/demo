@@ -18,7 +18,7 @@ spec:
       securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
       containers:
         - name: relay
-          image: slimfony-demo:2.0.0
+          image: slimfony-demo:2.0.2
           command: ["php", "-d", "apc.enable_cli=1", "bin/relay"]
           ports:
             - { name: metrics, containerPort: 9100 }
@@ -33,6 +33,13 @@ spec:
           readinessProbe:
             tcpSocket: { port: metrics }
             periodSeconds: 10
+          # The loop answers this port between two units of work, so an answer (a 401 is one) means that it turns; an open port alone
+          # does not. Two and a half minutes without one is longer than any batch may take: the process hangs.
+          livenessProbe:
+            exec: { command: ["curl", "-s", "-o", "/dev/null", "--max-time", "5", "http://127.0.0.1:9100/metrics"] }
+            periodSeconds: 30
+            timeoutSeconds: 6
+            failureThreshold: 5
           resources:
             requests: { cpu: 100m, memory: 64Mi }
             limits: { memory: 128Mi }
@@ -62,7 +69,7 @@ spec:
       securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
       containers:
         - name: importer
-          image: slimfony-demo:2.0.0
+          image: slimfony-demo:2.0.2
           command: ["php", "-d", "apc.enable_cli=1", "bin/importer"]
           ports:
             - { name: metrics, containerPort: 9100 }
@@ -77,6 +84,13 @@ spec:
           readinessProbe:
             tcpSocket: { port: metrics }
             periodSeconds: 10
+          # The loop answers this port between two units of work, so an answer (a 401 is one) means that it turns; an open port alone
+          # does not. Two and a half minutes without one is longer than any batch may take: the process hangs.
+          livenessProbe:
+            exec: { command: ["curl", "-s", "-o", "/dev/null", "--max-time", "5", "http://127.0.0.1:9100/metrics"] }
+            periodSeconds: 30
+            timeoutSeconds: 6
+            failureThreshold: 5
           resources:
             requests: { cpu: 250m, memory: 96Mi }
             limits: { memory: 192Mi }
@@ -142,7 +156,7 @@ spec:
       securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
       containers:
         - name: generator
-          image: slimfony-demo:2.0.0
+          image: slimfony-demo:2.0.2
           command: ["php", "bin/generator"]
           envFrom:
             - configMapRef: { name: demo-config }

@@ -13,19 +13,19 @@ All containers run as a non-root user, with a read-only root file system, no cap
 
 ## What you need first
 
-1. **The image**, built from the `Dockerfile` and pushed to your registry (the tag in `kustomization.yaml` is `2.0.0`):
+1. **The image**, built from the `Dockerfile` and pushed to your registry (the tag in `kustomization.yaml` is `2.0.2`):
 
    ```bash
-   docker build --target runtime -t registry.example.com/slimfony-demo:2.0.0 .
-   docker push registry.example.com/slimfony-demo:2.0.0
+   docker build --target runtime -t registry.example.com/slimfony-demo:2.0.2 .
+   docker push registry.example.com/slimfony-demo:2.0.2
    ```
 
-2. **PostgreSQL behind PgBouncer** (transaction pooling), with the schema applied and the role guards set:
+2. **PostgreSQL behind PgBouncer** (transaction pooling), with a database `demo` and a login role `demo` that is neither a superuser nor the owner of the tables. As the administrator, in this order (`init.sql` lets the role use the tables that are created after it, and sets its timeouts):
 
    ```bash
-   kubectl exec -i <postgres-pod> -- psql -U demo -d demo < docker/postgres/init.sql
-   kubectl exec -i <postgres-pod> -- psql -U demo -d demo < docker/postgres/20-schema.sql
-   kubectl exec -i <postgres-pod> -- psql -U demo -d demo < docker/postgres/30-import.sql
+   kubectl exec -i <postgres-pod> -- psql -U postgres -d demo < docker/postgres/init.sql
+   kubectl exec -i <postgres-pod> -- psql -U postgres -d demo < docker/postgres/20-schema.sql
+   kubectl exec -i <postgres-pod> -- psql -U postgres -d demo < docker/postgres/30-import.sql
    ```
 
 3. **NATS with JetStream** (the streams are created by the services).
@@ -56,6 +56,9 @@ With a real issuer there is no private CA: leave out `idp.yaml` and the `idp-ca`
 
 ## Things to know
 
+- **Do not open it to the internet.** Anybody who reaches the page gets a token (`/api/demo-token`), rotates the signing key and starts import and load runs; that is the demo. The ingress lets private addresses in only (`whitelist-source-range` in `config.yaml`): set your own range.
+- The live events reach only a part of the browsers: every web pod has its own Mercure hub (`transport local`), and an event is published to one of them. The page also reads the state of an import from the database, so its numbers are right, only the instant updates are missing. For all of them, run one hub in a pod of its own and send the path `/.well-known/mercure` and `MERCURE_URL` there.
+- `/metrics` of the web pods answers through the ingress too, to whoever has the token. Prometheus reads the pods directly, so block the path at the ingress if your controller can.
 - The chaos switches are off (`CHAOS_ENABLED: "false"`); the page's chaos buttons then answer that they are turned off.
 - The web pods have `max_requests` and worker limits from the image (`docker/Caddyfile`); resize the CPU request together with the number of PHP workers.
 - Scale the importers on the queue, not on CPU, when you can: with [KEDA](https://keda.sh), scale on the number of pending messages of the NATS consumer `importers`.

@@ -22,7 +22,7 @@
 	}
 
 	# Warnings and errors only: an access line per request would drown the log at thousands of requests per second.
-	# The application writes its own structured JSON log (request id, route, outcome).
+	# The application logs what goes wrong (JSON, with the request id); how many requests there were and how they ended is in the metrics.
 	log {
 		output stdout
 		format json
