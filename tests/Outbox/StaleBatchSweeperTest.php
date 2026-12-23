@@ -56,9 +56,9 @@ final class StaleBatchSweeperTest extends PostgresTestCase
 
     public function testAGivenUpBatchIsFailedOnRecord(): void
     {
-        $id = $this->batch('running', '1 minute');
+        $id = $this->batch('queued', '1 minute');
 
-        new ImportRepository($this->connection)->giveUp($id, 5, 'DeadlockException');
+        self::assertTrue(new ImportRepository($this->connection)->giveUp($id, 5, 'DeadlockException'));
 
         self::assertSame('failed', $this->connection->fetchOne('SELECT status FROM batches WHERE id = ?', [$id]));
         self::assertSame('gave_up', $this->connection->fetchOne('SELECT reason FROM import_errors WHERE batch_id = ?', [$id]));
@@ -90,6 +90,7 @@ final class StaleBatchSweeperTest extends PostgresTestCase
         $this->connection->executeStatement("INSERT INTO import_runs (id, zips, fault_rate, mode, accounts, lock_order, status, created_at) VALUES (gen_random_uuid(), 1, 0, 'partial', 1, 'sorted', 'uploaded', now() - interval '3 days'), (gen_random_uuid(), 1, 0, 'partial', 1, 'sorted', 'uploaded', now())");
         $this->connection->executeStatement("INSERT INTO import_run_items (run_id, idx, batch_id, via, http_status) SELECT id, 0, NULL, 'jwt', 202 FROM import_runs");
         $this->connection->executeStatement("INSERT INTO load_runs (id, requests, endpoint, status, created_at) VALUES (gen_random_uuid(), 1, '/healthz', 'done', now() - interval '3 days'), (gen_random_uuid(), 1, '/healthz', 'done', now())");
+        $this->connection->executeStatement("INSERT INTO outbox (topic, payload, created_at, published_at) VALUES ('t', '{}', now() - interval '3 days', now() - interval '3 days'), ('t', '{}', now() - interval '3 days', NULL), ('t', '{}', now(), now())");
 
         self::assertSame(2, new StaleBatchSweeper(new Retry($this->connection), 120, 24)->prune());
 
@@ -100,6 +101,7 @@ final class StaleBatchSweeperTest extends PostgresTestCase
         self::assertSame(1, $this->rows('import_runs'), 'an old run goes, with its items');
         self::assertSame(1, $this->rows('import_run_items'));
         self::assertSame(1, $this->rows('load_runs'));
+        self::assertSame([1, 1], [$this->rows('outbox', 'published_at IS NULL'), $this->rows('outbox', 'published_at IS NOT NULL')], 'a message that is still to be published is never deleted');
         self::assertNotContains($old, $this->connection->fetchFirstColumn('SELECT id FROM batches'));
         self::assertNotContains($oldFailed, $this->connection->fetchFirstColumn('SELECT id FROM batches'));
     }

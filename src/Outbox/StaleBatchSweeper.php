@@ -19,12 +19,13 @@ use Slimfony\Core\Database\Retry;
  * (the batch would then wait for the next announcement). A killed importer's batch is back about one delay (and up to
  * one sweep tick, ten seconds) after it was started.
  *
- * The same tick forgets what is old: finished batches (with their statements, entries and errors) and finished runs are
- * deleted after `$retentionHours`, a bounded number per tick so the tick stays short.
+ * The same tick forgets what is old: finished batches (with their statements, entries and errors), finished runs and
+ * published outbox rows are deleted after `$retentionHours`, a bounded number per tick so the tick stays short.
+ * A statement that is forgotten is not recognised as a duplicate any more: a real service would keep the statement ids.
  */
 final class StaleBatchSweeper
 {
-    /** The most batches (and, each, the runs) deleted in one tick. */
+    /** The most batches (and, each, the runs and the outbox rows) deleted in one tick. */
     private const int PRUNE_LIMIT = 200;
 
     /**
@@ -81,6 +82,11 @@ final class StaleBatchSweeper
                     [$this->retentionHours, self::PRUNE_LIMIT],
                 );
             }
+
+            $connection->executeStatement(
+                'DELETE FROM outbox WHERE id IN (SELECT id FROM outbox WHERE published_at < now() - make_interval(hours => ?) ORDER BY published_at LIMIT ?)',
+                [$this->retentionHours, self::PRUNE_LIMIT],
+            );
 
             return $batches;
         }, true); // idempotent: deleting what is already gone changes nothing

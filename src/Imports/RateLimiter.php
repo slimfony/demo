@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Demo\Imports;
 
+use Symfony\Component\HttpFoundation\IpUtils;
+
 /**
  * Lets a client through `$limit` times in each fixed window and says how long to wait after that. Each route kind has its
  * own limiter, and so its own budget: the name is part of the counter's key.
+ * An IPv6 client is counted by its /64 network: that is what one customer gets, with as many addresses in it as they like.
  * A fixed window lets a client send up to twice the limit around the edge of two windows: good enough to stop a flood,
  * which is all the demo needs.
  */
@@ -29,6 +32,7 @@ final class RateLimiter
     #[\NoDiscard]
     public function retryAfter(string $client): ?int
     {
+        $client = str_contains($client, ':') ? IpUtils::anonymize($client, 0, 8) : $client;
         $now = ($this->now)();
         $window = intdiv($now, $this->windowSeconds);
         if ($this->counter->increment(\sprintf('demo.rate.%s.%s.%d', $this->name, $client, $window), $this->windowSeconds) <= $this->limit) {

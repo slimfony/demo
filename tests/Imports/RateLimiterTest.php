@@ -38,6 +38,17 @@ final class RateLimiterTest extends TestCase
         self::assertNull($uploads->retryAfter('a'), 'a flood of tokens does not use up the uploads');
     }
 
+    public function testAnIpv6ClientIsCountedByItsNetworkNotByItsAddress(): void
+    {
+        $limiter = new RateLimiter(new ArrayWindowCounter(), 1);
+
+        self::assertNull($limiter->retryAfter('2001:db8:1:2::1'));
+        self::assertNotNull($limiter->retryAfter('2001:db8:1:2:ffff::9'), 'another address of the same /64');
+        self::assertNull($limiter->retryAfter('2001:db8:1:3::1'), 'another network');
+        self::assertNull($limiter->retryAfter('203.0.113.1'));
+        self::assertNull($limiter->retryAfter('203.0.113.2'), 'IPv4 addresses are counted one by one');
+    }
+
     public function testALimitOrWindowThatCannotWorkIsRefused(): void
     {
         $this->expectException(\InvalidArgumentException::class);

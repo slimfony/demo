@@ -47,6 +47,8 @@ CREATE TABLE outbox (
     published_at timestamptz
 );
 CREATE INDEX outbox_unpublished ON outbox (id) WHERE published_at IS NULL;
+-- The retention takes the oldest published rows.
+CREATE INDEX outbox_published ON outbox (published_at) WHERE published_at IS NOT NULL;
 
 -- A run of the page's import. The server generates and uploads the ZIPs (the `generator` service), so a reload of the page
 -- neither stops the run nor loses it: the page follows it from these tables and from `batches`.
