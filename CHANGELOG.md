@@ -20,7 +20,7 @@ Fixes from a security and enterprise-use review, on slimfony/core 2.0.2. The dat
 
 ### Changed
 - Uses slimfony/core 2.0.2: a request that cannot be read (`?limit=abc`) is a 400 instead of a 500, the log hides secrets in more spellings, `X-HTTP-Method-Override` is ignored, and the keys of the identity provider are renewed between requests.
-- Dependabot watches the images of `compose.yaml`.
+- Dependabot watches the images of `compose.yaml`. The first round: PostgreSQL 17.12, PgBouncer 1.26.2, NATS 2.15.4, Prometheus 3.17.0 and Grafana 12.4.17.
 - The Kubernetes README says what the live events do with several web pods, and the README what the retention does to the check for duplicates.
 
 ## [2.0.1] - 2026-12-22
