@@ -2,6 +2,7 @@
 // They break things for every visitor, so the first click only arms the button; the second one does it.
 import { setBusy } from './controls.js';
 import { on } from './events.js';
+import { toast } from './toast.js';
 
 const ARM_MS = 4000; // an armed button disarms itself after this long
 const OFF = 'The chaos switches are turned off on this server, so these buttons do nothing.';
@@ -11,7 +12,6 @@ const ACTIONS = {
 };
 
 export function setupChaos() {
-  const note = document.getElementById('chaos-note');
   const pending = document.getElementById('chaos-pending');
   const buttons = Object.keys(ACTIONS).map((id) => document.getElementById(id));
   let waiting = 0; // kill tokens queued from this page that no importer has taken yet
@@ -46,25 +46,24 @@ export function setupChaos() {
       }
       disarm();
       setBusy(button, 'Working…');
-      note.textContent = '';
       try {
         // the token lives in memory for this one request
         const token = (await (await fetch('/api/demo-token?kind=valid', { method: 'POST', cache: 'no-store' })).json()).token;
         const response = await fetch(action.path, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
         if (404 === response.status) {
           off = true; // the server has no chaos: there is nothing to press
-          note.textContent = OFF;
+          toast(OFF, { bad: true });
         } else if (!response.ok) {
-          note.textContent = `Refused (HTTP ${response.status}).`;
+          toast(`Refused (HTTP ${response.status}).`, { bad: true });
         } else {
           if ('chaos-kill' === id) {
             waiting += 1;
             showPending();
           }
-          note.textContent = action.done(await response.json());
+          toast(action.done(await response.json()));
         }
       } catch {
-        note.textContent = 'The server did not answer.';
+        toast('The server did not answer.', { bad: true });
       } finally {
         setBusy(button, null);
         for (const other of buttons) {

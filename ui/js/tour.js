@@ -3,7 +3,7 @@ const STEPS = [
   { target: '#top', title: 'A PHP service that stays in memory', text: 'This page is served by a PHP worker (FrankenPHP) that starts once and answers thousands of requests from memory. The facts below the title are read from the running system.' },
   { target: '#import', title: 'Start an import', text: 'The page generates ZIP files of bank statements (ISO 20022 CAMT.053) and uploads them to the API, the same way any client would. Press Start import.' },
   { target: '#run-tiles', title: 'One tile per ZIP', text: 'A tile moves from waiting to importing to booked. A shield means the ZIP came with a verified token; the others went through the anonymous sandbox. Hover a tile for details.' },
-  { target: '#log-view', title: 'What the services say', text: 'The API, the relay and the importers write structured logs. The important lines arrive here as they happen. Pause the view to read.' },
+  { target: '#log-view', title: 'What the services say', text: 'The API, the relay and the importers write structured logs. The important lines arrive here as they happen. Scroll up or pause to read.' },
   { target: '#upload', title: 'Tokens that fail', text: 'Send a ZIP with an expired, forged or wrong token and see the API refuse it for its own reason. Rotate the identity provider\'s key and see the API pick up the new one.' },
   { target: '#live', title: 'Numbers from Prometheus', text: 'Requests per second and latency of the API, read from Prometheus every two seconds. Grafana (linked in the footer) shows the importers too.' },
 ];

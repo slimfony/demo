@@ -19,7 +19,7 @@ test('a full import, recorded', async ({ page }) => {
   await page.locator('#run-form select[name="faults"]').selectOption('0.03');
   await page.locator('#run-start').click();
 
-  await expect(page.locator('#run-result')).toBeVisible({ timeout: 170_000 });
+  await expect(page.locator('#r-title')).toContainText('Done in', { timeout: 170_000 });
   await page.waitForTimeout(1500);
 
   // the finished run: the form, the tiles and the numbers

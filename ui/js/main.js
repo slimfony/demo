@@ -10,6 +10,7 @@ import { setupPresent } from './present.js';
 import { setupRun } from './run.js';
 import { startRuntime } from './runtime.js';
 import { startStatus } from './status.js';
+import { toast } from './toast.js';
 import { setupTour } from './tour.js';
 import { setupUpload } from './upload.js';
 import { describeStatus } from './words.js';
@@ -41,14 +42,17 @@ function setupPush() {
     cell('res-p95').textContent = formatMilliseconds(run.p95_ms);
     cell('res-p99').textContent = formatMilliseconds(run.p99_ms);
     cell('res-errors').textContent = formatInteger(run.errors);
-    results.hidden = false;
+    toast(`Requests: ${formatInteger(run.sent)} sent, ${cell('res-rps').textContent}, ${formatInteger(run.errors)} errors.`, {
+      bad: run.errors > 0,
+      action: { label: 'Show result', run: () => results.scrollIntoView({ block: 'nearest' }) },
+    });
   }
 
   async function follow() {
     if (following) return;
     following = true;
     setBusy(button, 'Sending…');
-    results.hidden = true;
+    for (const value of results.querySelectorAll('dd')) value.textContent = EMPTY; // not the numbers of the run before
     note.textContent = '';
     try {
       // bounded: if the generator dies or the API stops answering, the button must not stay disabled for ever
@@ -75,9 +79,9 @@ function setupPush() {
           }
         }
         if (performance.now() - movedAt > STALL_MS) {
-          note.textContent = unanswered
+          toast(unanswered
             ? `The server stopped answering, so the page stopped following the run. Reload to look again.`
-            : `No request was sent for ${STALL_MS / 1000} s, so the page stopped waiting. The load generator may be down.`;
+            : `No request was sent for ${STALL_MS / 1000} s, so the page stopped waiting. The load generator may be down.`, { bad: true });
           break;
         }
         await new Promise((resolve) => setTimeout(resolve, POLL_MS));

@@ -29,7 +29,7 @@ test('a reload during an import does not lose it: the page follows the run again
   await expect(page.locator('#run-tiles .tile')).toHaveCount(1000);
   await expect(page.locator('#run-start')).toBeDisabled();
 
-  await expect(page.locator('#run-result')).toBeVisible({ timeout: 170_000 });
+  await expect(page.locator('#r-title')).toContainText('Done in', { timeout: 170_000 });
   expect(await number(page.locator('#p-imported'))).toBe(1000);
   await expect(page.locator('#run-tiles .tile.queued, #run-tiles .tile.running, #run-tiles .tile.refused')).toHaveCount(0);
 });
@@ -43,12 +43,12 @@ test('"Try it" is run by the server: a reload joins the run and the result shows
   await page.reload();
   await expect(page.locator('#push-start')).toBeDisabled(); // the page found the run that is still going
 
-  await expect(page.locator('#push-results')).toBeVisible({ timeout: 90_000 });
-  expect(await number(page.locator('#res-done'))).toBe(200000);
+  await expect(page.locator('#res-done')).toHaveText('200,000', { timeout: 90_000 });
+  await expect(page.locator('.toast')).toContainText('200,000 sent');
   await expect(page.locator('#res-errors')).toHaveText('0');
   await expect(page.locator('#push-start')).toBeEnabled();
 });
-test('an import runs from the first upload to the result card', async ({ page }) => {
+test('an import runs from the first upload to the result', async ({ page }) => {
   await page.goto('/');
   await page.locator('#run-form select[name="zips"]').selectOption('50');
   await page.locator('#run-form select[name="faults"]').selectOption('0.03');
@@ -59,8 +59,8 @@ test('an import runs from the first upload to the result card', async ({ page })
   await page.locator('#import').scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${shots}/import-running.png` });
 
-  // the result card is the end of the run
-  await expect(page.locator('#run-result')).toBeVisible({ timeout: 150_000 });
+  // the result is the end of the run
+  await expect(page.locator('#r-title')).toContainText('Done in', { timeout: 150_000 });
   expect(await number(page.locator('#p-imported'))).toBe(50);
 
   // every tile ended as booked or booked with rejected statements, none is waiting, importing or refused
@@ -131,7 +131,7 @@ test('an import that is not accepted says so and gives the button back', async (
   await page.locator('#run-start').click();
   await expect(page.locator('#run-note')).toContainText('The import was not started');
   await expect(page.locator('#run-start')).toBeEnabled();
-  await expect(page.locator('#run-result')).toBeHidden();
+  await expect(page.locator('#r-title')).toHaveText('none yet');
 });
 
 test('a run in which every ZIP was refused is shown as failed, not as done', async ({ page }) => {
@@ -143,11 +143,68 @@ test('a run in which every ZIP was refused is shown as failed, not as done', asy
   await page.locator('#run-form select[name="zips"]').selectOption('50');
   await page.locator('#run-start').click();
 
-  await expect(page.locator('#run-result')).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('#run-result')).toHaveClass(/bad/);
+  await expect(page.locator('#run-result')).toHaveClass(/bad/, { timeout: 30_000 });
+  await expect(page.locator('.toast.bad')).toContainText('every ZIP was refused');
   await expect(page.locator('#r-title')).toContainText('every ZIP was refused');
   await expect(page.locator('#r-problem')).toContainText('the token was not accepted');
   await expect(page.locator('#run-start')).toBeEnabled();
+});
+
+test('the end of an import does not move the page: a toast says it and leads to the result', async ({ page }) => {
+  const at = Math.floor(Date.now() / 1000);
+  let status = 'running';
+  const items = () => Array.from({ length: 50 }, (_, idx) => ({ idx, http_status: 202, via: 'jwt', status, statements_ok: 10, statements_failed: 0, statements_rolled_back: 0 }));
+  await page.route('**/api/import/runs/latest', (route) => route.fulfill({ json: { run: { status: 'uploaded', zips: 50, created_at: at }, items: items(), at } }));
+  await page.goto('/');
+  await expect(page.locator('#run-tiles .tile.running')).toHaveCount(50);
+  const top = () => page.locator('#log-view').evaluate((view) => Math.round(view.getBoundingClientRect().top));
+  await page.locator('#log-view').evaluate((view) => view.scrollIntoView({ behavior: 'instant', block: 'center' }));
+  const before = await top();
+
+  status = 'done';
+  await expect(page.locator('.toast')).toContainText('500 statements booked', { timeout: 30_000 });
+  expect(await top()).toBe(before);
+
+  await page.locator('.toast').getByRole('button', { name: 'Show result' }).click();
+  await expect(page.locator('#r-booked')).toBeInViewport();
+  await expect(page.locator('#r-booked')).toHaveText('500');
+});
+
+test('the log stands still while the reader is back in it, and follows again from its end', async ({ page }) => {
+  await page.goto('/');
+  // lines of our own, as fast as a busy import writes them
+  await page.evaluate(async () => {
+    const { setupLogView } = await import('/js/activity.js');
+    const push = setupLogView();
+    let n = 0;
+    const lines = (count) => { for (let i = 0; i < count; i += 1) push({ level: 'info', service: 'importer', message: `line ${n += 1}` }); };
+    lines(200);
+    setInterval(() => lines(10), 50);
+  });
+  const view = page.locator('#log-view');
+  const fromEnd = () => view.evaluate((v) => Math.round(v.scrollHeight - v.scrollTop - v.clientHeight));
+  await expect(view.locator('.log-line')).toHaveCount(150);
+  expect(await fromEnd()).toBe(0);
+
+  // up in small steps, the way a touchpad or a smooth wheel moves it
+  await view.evaluate(async (v) => {
+    for (let i = 0; i < 40; i += 1) {
+      v.scrollTop -= 8;
+      await new Promise(requestAnimationFrame);
+    }
+  });
+  const reached = await fromEnd();
+  expect(reached).toBeGreaterThan(300);
+  const text = await view.innerText();
+  await expect(page.locator('#log-latest')).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await fromEnd()).toBe(reached);
+  expect(await view.innerText()).toBe(text);
+
+  await page.locator('#log-latest').click();
+  await expect(page.locator('#log-latest')).toBeHidden();
+  await expect.poll(() => view.innerText()).not.toBe(text);
+  expect(await fromEnd()).toBe(0);
 });
 
 test('the chaos buttons ask first, and are switched off when the server has no chaos', async ({ page }) => {
@@ -160,7 +217,7 @@ test('the chaos buttons ask first, and are switched off when the server has no c
   expect(calls).toBe(0);
 
   await kill.click();
-  await expect(page.locator('#chaos-note')).toContainText('turned off');
+  await expect(page.locator('.toast.bad')).toContainText('turned off');
   await expect(kill).toBeDisabled();
   await expect(page.locator('#chaos-cut')).toBeDisabled();
 });

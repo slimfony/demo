@@ -25,6 +25,7 @@
   <link rel="modulepreload" href="/js/run.js">
   <link rel="modulepreload" href="/js/runtime.js">
   <link rel="modulepreload" href="/js/status.js">
+  <link rel="modulepreload" href="/js/toast.js">
   <link rel="modulepreload" href="/js/tour.js">
   <link rel="modulepreload" href="/js/upload.js">
   <link rel="modulepreload" href="/js/words.js">
@@ -151,10 +152,9 @@
         <p class="chaos-buttons"><button type="button" id="chaos-kill" class="small danger"><span>Kill an importer</span></button> <button type="button" id="chaos-cut" class="small danger"><span>Cut the database connections</span></button></p>
         <p class="muted">These affect every visitor of this demo. Press once to arm, again to confirm.</p>
         <p class="muted" id="chaos-pending"></p>
-        <p class="muted" id="chaos-note" role="status"></p>
       </div>
-      <div id="run-result" class="result" hidden>
-        <h3><svg class="icon" aria-hidden="true"><use id="r-icon" href="/vendor/lucide/sprite.svg#shield-check"/></svg><span id="r-title">–</span></h3>
+      <details id="run-result" class="drawer result">
+        <summary><svg class="icon" aria-hidden="true"><use id="r-icon" href="/vendor/lucide/sprite.svg#clock"/></svg>Last result: <span id="r-title">none yet</span></summary>
         <p class="note bad" id="r-problem"></p>
         <dl class="list">
           <div><dt>ZIP files</dt><dd id="r-zips">–</dd></div>
@@ -167,14 +167,17 @@
         </dl>
         <p class="muted" id="r-reasons-title" hidden>Why statements were rejected</p>
         <ul class="reasons" id="r-reasons"></ul>
-      </div>
+      </details>
 
       <h3 class="log-title">Log</h3>
       <div class="log-bar">
         <p class="sub">What the API, the relay and the importers write, live.</p>
         <span><button type="button" id="log-pause" class="small" aria-pressed="false">Pause</button> <button type="button" id="log-clear" class="small">Clear</button></span>
       </div>
-      <div id="log-view" class="log" role="log" aria-label="Service log" tabindex="0"></div>
+      <div class="log-frame">
+        <div id="log-view" class="log" role="log" aria-label="Service log" tabindex="0"></div>
+        <button type="button" id="log-latest" class="small primary" hidden>Latest ↓</button>
+      </div>
 
       <details class="drawer">
         <summary>Under the hood</summary>
@@ -213,7 +216,7 @@
 
       <div class="progress" role="progressbar" aria-label="Request progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="push-progress"><div class="progress-bar" id="push-bar"></div></div>
 
-      <dl class="list" id="push-results" hidden>
+      <dl class="list" id="push-results">
         <div><dt>Sent</dt><dd id="res-done">–</dd></div>
         <div><dt>Throughput</dt><dd id="res-rps">–</dd></div>
         <div><dt>Median (p50)</dt><dd id="res-p50">–</dd></div>
@@ -308,6 +311,7 @@
     </section>
   </main>
 
+  <div id="toasts" class="toasts" role="status"></div>
   <aside id="tour" class="tour" role="dialog" aria-modal="true" aria-label="Guided tour" hidden>
     <p class="tour-step" id="tour-step"></p>
     <h3 id="tour-title"></h3>

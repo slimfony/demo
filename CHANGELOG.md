@@ -4,6 +4,11 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Fixed
+- The page stays where the reader is. The end of an import or of a request test no longer scrolls or pushes the page: a toast says it, and leads to the result, which has a fixed place. The chaos buttons answer with a toast too.
+- The log stands still while you scroll back in it (it jumped to the end, or the lines ran away); new lines wait behind *Latest*.
+- After a reload during an import, the result no longer lists the reasons of every earlier run as its own.
+
 ## [2.0.3] - 2026-12-23
 
 ### Fixed

@@ -1,11 +1,14 @@
 // The log view: what the services write to their log, as it happens. Lines are collected and drawn once per frame,
-// so a burst of hundreds a second costs one redraw. Only the latest lines are kept.
+// so a burst of hundreds a second costs one redraw. Only the latest lines are kept. While the reader has scrolled up,
+// the view stands still and new lines wait: at the end of the view (or with "Latest") it follows the log again.
 const KEEP = 150;
 
 export function setupLogView() {
   const view = document.getElementById('log-view');
   const pause = document.getElementById('log-pause');
   const clear = document.getElementById('log-clear');
+  const latest = document.getElementById('log-latest');
+  let following = true;
   let paused = false;
   let queue = [];
   let scheduled = false;
@@ -30,12 +33,30 @@ export function setupLogView() {
   function flush() {
     scheduled = false;
     if (paused || 0 === queue.length) return;
-    const stick = view.scrollHeight - view.scrollTop - view.clientHeight < 40; // follow the end only if the reader is there
+    latest.hidden = following;
+    if (!following) return;
     view.append(...queue.map(line));
     queue = [];
     while (view.children.length > KEEP) view.firstElementChild.remove();
-    if (stick) view.scrollTop = view.scrollHeight;
+    view.scrollTop = view.scrollHeight;
   }
+
+  function follow() {
+    following = true;
+    latest.hidden = true;
+    view.classList.remove('held');
+    flush();
+    view.scrollTop = view.scrollHeight;
+  }
+
+  view.addEventListener('scroll', () => {
+    const atEnd = view.scrollHeight - view.scrollTop - view.clientHeight < 2; // not 0: a zoomed page scrolls by fractions
+    if (atEnd === following) return;
+    if (atEnd) return follow();
+    following = false;
+    view.classList.add('held');
+  });
+  latest.addEventListener('click', follow);
 
   pause.addEventListener('click', () => {
     paused = !paused;
@@ -43,7 +64,7 @@ export function setupLogView() {
     pause.setAttribute('aria-pressed', String(paused));
     if (!paused) flush();
   });
-  clear.addEventListener('click', () => { view.replaceChildren(); queue = []; });
+  clear.addEventListener('click', () => { view.replaceChildren(); queue = []; follow(); });
 
   return (data) => {
     queue.push(data);

@@ -3,6 +3,7 @@ import { setBusy, values } from './controls.js';
 import { on } from './events.js';
 import { EMPTY, NOT_AVAILABLE, animateNumber, formatDuration, formatInteger, formatRate } from './format.js';
 import { createTiles } from './tiles.js';
+import { toast } from './toast.js';
 import { STATES, describeStatus } from './words.js';
 
 const POLL_MS = 1000; // how often the page asks the database where the run stands
@@ -110,7 +111,6 @@ export function setupRun() {
   function busy(zips) {
     run = state();
     run.total = zips;
-    result.hidden = true;
     note('');
     tiles.reset(zips);
     setBusy(button, 'Importing…');
@@ -205,8 +205,8 @@ export function setupRun() {
   function finish(s, seconds, before, after, outcome) {
     const delta = (key) => (after && before ? Math.max(0, (after.batches?.[key] ?? 0) - (before.batches?.[key] ?? 0)) : null);
     const reasons = after?.rejected_by_reason ?? {};
-    const rejected = Object.entries(reasons)
-      .map(([reason, count]) => [reason, count - (before?.rejected_by_reason?.[reason] ?? 0)])
+    const rejected = !before ? [] : Object.entries(reasons) // without a starting point the counts are those of every run so far
+      .map(([reason, count]) => [reason, count - (before.rejected_by_reason?.[reason] ?? 0)])
       .filter(([, count]) => count > 0);
     const retries = after?.deadlock_retries != null && before ? Math.max(0, Math.round(after.deadlock_retries - (before.deadlock_retries ?? 0))) : null;
     const time = formatDuration(seconds);
@@ -248,9 +248,11 @@ export function setupRun() {
       return item;
     }));
     $('r-reasons-title').hidden = 0 === rejected.length;
-    result.hidden = false;
-    result.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    say(`${title}.`);
+    say(''); // the toast says it
+    toast(`Import: ${title}. ${formatInteger(s.booked)} statements booked, ${formatInteger(s.rejected)} rejected.`, {
+      bad: 'done' !== icon,
+      action: { label: 'Show result', run: () => { result.open = true; result.scrollIntoView({ block: 'nearest' }); } },
+    });
   }
 
   form.addEventListener('submit', (event) => {
