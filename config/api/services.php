@@ -34,6 +34,7 @@ use Doctrine\DBAL\Connection;
 use Psr\Log\LoggerInterface;
 use Slimfony\Core\Auth\Authenticator;
 use Slimfony\Core\Auth\AuthMiddleware;
+use Slimfony\Core\Auth\Jwt\JwksKeyProvider;
 use Slimfony\Core\Database\ConnectionLifecycle;
 use Slimfony\Core\Database\ConnectionLifecycleMiddleware;
 use Slimfony\Core\Database\Retry;
@@ -78,6 +79,7 @@ return static function (ContainerBuilder $c): void {
 
     // Authentication: deny by default. The authenticator (built at boot from the identity provider's settings) checks the token.
     $c->register(Authenticator::class)->setSynthetic(true)->setPublic(true);
+    $c->register(JwksKeyProvider::class)->setSynthetic(true)->setPublic(true); // the authenticator's keys: as a service they are renewed between requests
     $c->register(AuthMiddleware::class)->setAutowired(true);
     $c->setParameter('slimfony.middleware', [
         MetricsMiddleware::class,

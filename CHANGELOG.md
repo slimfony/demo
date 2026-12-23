@@ -4,6 +4,25 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-23
+
+Fixes from a security and enterprise-use review, on slimfony/core 2.0.2. The database role and the new index exist on a fresh database only: an existing stack keeps working as it was, and needs `docker compose down -v` once to get them.
+
+### Security
+- The services log in to PostgreSQL as a role that is neither a superuser nor the owner of the tables, and the superuser has no password (it can be used inside the container only).
+- Kubernetes: the ingress lets private addresses in only (the demo gives tokens to anybody), and only Prometheus reaches the metrics port of the workers.
+- The rate limits count an IPv6 client by its /64 network.
+
+### Fixed
+- **An importer that was too slow no longer disturbs the one that took its batch over.** It could put the batch back into the queue, close it, or report the other one's statements as duplicates. Every write now names the claim it belongs to, and is refused when the batch has been taken over.
+- Published outbox rows are deleted after `RETENTION_HOURS`; they were kept for ever.
+- Kubernetes: a relay or an importer that hangs is restarted (its port stayed open, so nothing noticed); the image tag is 2.0.2 (it had stayed at 2.0.0).
+
+### Changed
+- Uses slimfony/core 2.0.2: a request that cannot be read (`?limit=abc`) is a 400 instead of a 500, the log hides secrets in more spellings, `X-HTTP-Method-Override` is ignored, and the keys of the identity provider are renewed between requests.
+- Dependabot watches the images of `compose.yaml`.
+- The Kubernetes README says what the live events do with several web pods, and the README what the retention does to the check for duplicates.
+
 ## [2.0.1] - 2026-12-22
 
 ### Changed
@@ -179,7 +198,8 @@ First release: a complete service on slimfony/core 0.3.0, started with one `dock
 - **Metrics** of the API, the relay and every importer, scraped by Prometheus; Grafana panels for all of them.
 - **Quality:** PHPStan at max level, PER-CS, behavioural tests (also against a real PostgreSQL), an end-to-end script that starts the stack and checks it, CI on GitHub Actions.
 
-[Unreleased]: https://github.com/slimfony/demo/compare/v2.0.1...HEAD
+[Unreleased]: https://github.com/slimfony/demo/compare/v2.0.2...HEAD
+[2.0.2]: https://github.com/slimfony/demo/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/slimfony/demo/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/slimfony/demo/compare/v1.2.0...v2.0.0
 [1.2.0]: https://github.com/slimfony/demo/compare/v1.1.1...v1.2.0

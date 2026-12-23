@@ -84,6 +84,7 @@ final readonly class ApiKernelFactory
                 ConnectionLifecycle::class => $lifecycle,
                 Retry::class => $retry,
                 Authenticator::class => $authenticator,
+                JwksKeyProvider::class => $keys,
                 ChaosSwitch::class => new ChaosSwitch($this->env->bool('CHAOS_ENABLED')),
                 PrometheusQuery::class => new HttpPrometheusQuery($prometheus),
                 HttpTokenSource::class => new HttpTokenSource($setup->url('IDP_URL')),
