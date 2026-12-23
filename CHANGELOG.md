@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [2.0.4] - 2026-12-23
+
 ### Fixed
 - The page stays where the reader is. The end of an import or of a request test no longer scrolls or pushes the page: a toast says it, and leads to the result, which has a fixed place. The chaos buttons answer with a toast too.
 - The log stands still while you scroll back in it (it jumped to the end, or the lines ran away); new lines wait behind *Latest*.
@@ -210,7 +212,8 @@ First release: a complete service on slimfony/core 0.3.0, started with one `dock
 - **Metrics** of the API, the relay and every importer, scraped by Prometheus; Grafana panels for all of them.
 - **Quality:** PHPStan at max level, PER-CS, behavioural tests (also against a real PostgreSQL), an end-to-end script that starts the stack and checks it, CI on GitHub Actions.
 
-[Unreleased]: https://github.com/slimfony/demo/compare/v2.0.3...HEAD
+[Unreleased]: https://github.com/slimfony/demo/compare/v2.0.4...HEAD
+[2.0.4]: https://github.com/slimfony/demo/compare/v2.0.3...v2.0.4
 [2.0.3]: https://github.com/slimfony/demo/compare/v2.0.2...v2.0.3
 [2.0.2]: https://github.com/slimfony/demo/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/slimfony/demo/compare/v2.0.0...v2.0.1

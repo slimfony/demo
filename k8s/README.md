@@ -13,11 +13,11 @@ All containers run as a non-root user, with a read-only root file system, no cap
 
 ## What you need first
 
-1. **The image**, built from the `Dockerfile` and pushed to your registry (the tag in `kustomization.yaml` is `2.0.3`):
+1. **The image**, built from the `Dockerfile` and pushed to your registry (the tag in `kustomization.yaml` is `2.0.4`):
 
    ```bash
-   docker build --target runtime -t registry.example.com/slimfony-demo:2.0.3 .
-   docker push registry.example.com/slimfony-demo:2.0.3
+   docker build --target runtime -t registry.example.com/slimfony-demo:2.0.4 .
+   docker push registry.example.com/slimfony-demo:2.0.4
    ```
 
 2. **PostgreSQL behind PgBouncer** (transaction pooling), with a database `demo` and a login role `demo` that is neither a superuser nor the owner of the tables. As the administrator, in this order (`init.sql` lets the role use the tables that are created after it, and sets its timeouts):
