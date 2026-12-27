@@ -330,7 +330,7 @@ services:
 
   grafana:
     <<: *service
-    image: grafana/grafana:12.4.17
+    image: grafana/grafana:12.4.18
     depends_on:
       init:
         condition: service_completed_successfully
