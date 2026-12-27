@@ -21,7 +21,7 @@ volumes:
 services:
   # Generates the random secrets once into the "secrets" volume. Nothing secret is in the repository.
   init:
-    image: alpine:3.24.4
+    image: alpine:3.25.1
     restart: "no"
     read_only: true
     security_opt:
