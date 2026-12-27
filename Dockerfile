@@ -3,7 +3,7 @@ ARG FRANKENPHP_VERSION=1.14.2-php8.6-trixie
 ARG FRANKENPHP_RELEASE=1.14.2
 
 # composer, pinned (Dependabot keeps the version current); only its binary is copied into the build stage
-FROM composer:2.11.3 AS composer
+FROM composer:2.11.4 AS composer
 
 # ---- base: FrankenPHP with the extensions and the production php.ini, running as a non-root user
 FROM dunglas/frankenphp:${FRANKENPHP_VERSION} AS base
